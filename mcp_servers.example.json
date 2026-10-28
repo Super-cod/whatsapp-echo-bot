@@ -1,10 +1,10 @@
 {
-  "_help": "Copy to mcp_servers.json and edit. Each server's tools appear to the agent as <server>__<tool>. customers: owner (default) | all | list of phones. risk: auto (read-only hints run freely, everything else asks you first) | read | low | high. tool_risk overrides single tools. ${VAR} is read from .env. Set enabled:false to switch a server off. Restart the agent after editing.",
+  "_help": "Copy to mcp_servers.json and edit, then restart (.\\agent restart). Tools appear as <server>__<tool>. \"sandbox\": true runs a separate copy of the server for each user inside that user's own container, seeing only their folder (/workspace) - build it once with .\\agent sandbox-build. \"url\" servers are remote and shared (owner-only by default). Plain local commands would run directly on this PC and are refused unless ALLOW_HOST_MCP=true. customers: owner | all | list of phones. risk: auto (read-only tools run freely, everything else asks first) | read | low | high. ${VAR} comes from .env.",
   "servers": {
     "files": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/Users/YOU/AgentFiles"],
-      "customers": "owner",
+      "sandbox": true,
+      "command": "mcp-server-filesystem",
+      "args": ["/workspace"],
       "tool_risk": {
         "read_file": "read", "read_text_file": "read", "read_media_file": "read", "read_multiple_files": "read",
         "list_directory": "read", "list_directory_with_sizes": "read", "directory_tree": "read",
@@ -12,9 +12,8 @@
       }
     },
     "fetch": {
-      "command": "uvx",
-      "args": ["mcp-server-fetch"],
-      "customers": "owner",
+      "sandbox": true,
+      "command": "mcp-server-fetch",
       "risk": "read"
     },
     "github": {
@@ -22,14 +21,6 @@
       "url": "https://api.githubcopilot.com/mcp/",
       "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"},
       "customers": "owner"
-    },
-    "brave_search": {
-      "enabled": false,
-      "command": "npx",
-      "args": ["-y", "@brave/brave-search-mcp-server"],
-      "env": {"BRAVE_API_KEY": "${BRAVE_API_KEY}"},
-      "customers": "all",
-      "risk": "read"
     },
     "tavily": {
       "enabled": false,

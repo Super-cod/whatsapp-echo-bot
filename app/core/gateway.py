@@ -24,9 +24,8 @@ class Gateway:
 
         customer = s.registry.by_phone(msg.sender)
         if customer is None:
-            log.warning("Message from unknown/blocked number %s on %s ignored", msg.sender, msg.channel)
-            s.registry.log_unknown_sender(msg.sender, msg.channel, msg.text)
-            return "ignored"
+            # New number: sign them up (or ignore, if registration is closed / they're blocked).
+            return await s.onboarding.handle(msg)
 
         s.registry.touch_inbound(customer.id, msg.channel)
         channel = s.channels[msg.channel]

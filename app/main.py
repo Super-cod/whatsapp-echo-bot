@@ -15,6 +15,7 @@ from app.core.memory import Memory
 from app.core.security import Crypto
 from app.core.scheduler import Scheduler
 from app.logging_setup import setup_logging
+from app.sandbox import DockerSandbox
 from app.services import Services
 from app.tools.registry import ToolRegistry
 
@@ -26,8 +27,9 @@ def build_services(settings: Settings, llm=None, tools=None) -> Services:
     services.tools = ToolRegistry(settings, tools)
     services.scheduler = Scheduler(services)
     services.memory = Memory(services)
-    services.browser = BrowserManager(settings)
-    services.mcp = MCPManager(settings, settings.mcp_config)
+    sandbox = DockerSandbox(settings)  # one container per customer: their tools and their browser
+    services.browser = BrowserManager(settings, sandbox=sandbox)
+    services.mcp = MCPManager(settings, settings.mcp_config, sandbox=sandbox)
     if settings.encryption_key:
         services.crypto = Crypto(settings.encryption_key)
     services.register_channel(LocalChannel())

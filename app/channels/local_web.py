@@ -103,8 +103,11 @@ def build_router(services) -> APIRouter:
         db = services.registry.db
         return {
             "customers": [{"id": c.id, "name": c.name, "phone": c.phone_e164, "status": c.status,
+                           "profile": c.settings.get("profile"),
                            "last_inbound_at": c.last_inbound_at, "last_channel": c.last_channel}
                           for c in services.registry.list_customers(active_only=False)],
+            "signups_in_progress": [dict(r) for r in db.execute(
+                "SELECT phone_e164, step, started_at FROM signups ORDER BY started_at DESC LIMIT 20")],
             "jobs": {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) n FROM jobs GROUP BY status")},
             "recent_failures": [dict(r) for r in db.execute(
                 "SELECT id, customer_id, kind, error, updated_at FROM jobs WHERE status='failed' ORDER BY id DESC LIMIT 10")],

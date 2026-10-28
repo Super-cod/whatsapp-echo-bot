@@ -55,3 +55,14 @@ Defaults chosen while building, with the reason. Change any of them if they don'
 ## Running
 - **Windows service.** It's a Task Scheduler task (`S4U`, at startup, restart every minute up to 999 times) running `scripts/run_service.py`. That runner also restarts the agent and tunnel itself, with backoff. NSSM was skipped to avoid an extra download.
 - **Tunnel.** A Cloudflare named tunnel gives a stable URL. Without `CLOUDFLARE_TUNNEL_NAME` you get a temporary `trycloudflare.com` URL that changes on every restart, which is fine for testing but needs a dashboard update each time.
+
+## Sandboxes (multi-user)
+- **Tools never run on the host for users.** Each customer gets their own Docker container (`agent-sbx-<id>`) running their MCP tool servers. Only their own `files` folder is mounted (`/workspace`). The container runs as non-root with `--cap-drop ALL`, `no-new-privileges`, a read-only root filesystem, tmpfs scratch space, and memory/CPU/pids limits. `host.docker.internal` is remapped to `0.0.0.0`.
+- **Known limit:** on the default bridge network a container can still reach the internet, and in theory the host's LAN IP. `SANDBOX_NETWORK=none` is the fully offline option. Docker Desktop's VM boundary is the real wall.
+- **Tool servers are baked into the image** (official `server-filesystem` and `mcp-server-fetch`), so nothing is downloaded at runtime and per-user startup takes about a second.
+- **Discovery happens in a throwaway "discovery" sandbox** at boot. The real per-customer sessions start on first use and are reaped after `SANDBOX_IDLE_MINUTES`, and the container is stopped when its last session closes.
+- **Host MCP servers are refused by default** (`ALLOW_HOST_MCP=false`). Remote `url` servers are allowed but owner-only unless configured otherwise.
+- **The browser is off by default** (`BROWSER_CUSTOMERS=none`), because it runs Chromium on the host. Moving it into the sandbox is a possible next step.
+- **`.\agent stop` also stops sandbox containers,** because the agent process is force-killed and can't clean up itself.
+- **Browser per user, inside their sandbox (update).** Each container runs `playwright run-server` (pinned to the agent's Playwright 1.64.1). It is published only on `127.0.0.1:<random port>` with a per-customer secret path (HMAC of `ENCRYPTION_KEY`). Each customer's container is on its own Docker network (`agent-net-<id>`). Cookies are saved client-side to the customer's own `browser_profile/state.json`. `BROWSER_MODE=host` keeps the old on-PC mode.
+- **Lookup forms don't need approval.** Search, PNR, tracking and "check status" forms run freely. Buy, book, pay, send, post, cancel and any form containing a password field still ask first. Risky words are matched as whole words, so "Retrieve booking" is a lookup while "Book now" is risky.

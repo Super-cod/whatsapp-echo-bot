@@ -20,6 +20,13 @@ def add_note(text: str) -> str:
 
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
+def whoami() -> str:
+    """Which sandbox this server copy runs in (set by the test sandbox)."""
+    import os
+    return f"{os.environ.get('SBX_NAME', 'host')} pid={os.getpid()}"
+
+
+@server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def fail() -> str:
     """Always fails."""
     raise ValueError("something broke")

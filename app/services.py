@@ -5,6 +5,7 @@ from app.channels.base import Channel
 from app.config import Settings
 from app.core.gateway import Gateway
 from app.core.jobs import JobQueue
+from app.core.onboarding import Onboarding
 from app.core.runtime import Runtime
 from app.customers.registry import Customer, Registry
 from app.customers.store import CustomerContext, Store
@@ -19,6 +20,7 @@ class Services:
         self.store = Store(settings.data_dir)
         self.channels: dict[str, Channel] = {}
         self.gateway = Gateway(self)
+        self.onboarding = Onboarding(self)
         self.runtime = Runtime(self)
         self.queue = JobQueue(self.registry, self.runtime.handle_job, self.runtime.on_job_failure,
                               workers=settings.worker_count)

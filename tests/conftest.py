@@ -12,7 +12,8 @@ def make_settings(tmp_path, **kw) -> Settings:
                 owner_phone=OWNER, owner_name="Owner", ack_after_seconds=30,
                 encryption_key="", worker_count=2, scheduler_interval_seconds=1,
                 memory_auto_extract=False, reactions="all", action_notices=True,
-                batch_window_seconds=0, mcp_config=tmp_path / "no-mcp.json")
+                batch_window_seconds=0, mcp_config=tmp_path / "no-mcp.json",
+                browser_customers="all", browser_mode="host", registration="closed")
     base.update(kw)
     return Settings(**base)
 

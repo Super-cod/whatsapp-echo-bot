@@ -1,4 +1,5 @@
 """Model-friendly browser tools on top of browser/manager.py."""
+import re
 import time
 from urllib.parse import urlparse
 
@@ -6,6 +7,11 @@ from app.browser.manager import BrowserError, click_is_risky
 from app.core.google_auth import load_credential
 from app.tools._web import BlockedURL, assert_public_url
 from app.tools.base import Tool
+
+
+# Fields whose form only looks something up.
+LOOKUP_FIELD_RE = re.compile(r"search|pnr|booking ref|reference|confirmation (code|number)|tracking|track|"
+                             r"flight (no|number)|order (id|number)|status|query|find|last name|surname", re.I)
 
 
 def _mgr(ctx):
@@ -21,7 +27,19 @@ class _Browser(Tool):
     external = True
 
     def available(self, settings):
-        return True
+        return settings.browser_customers in ("owner", "all")
+
+    def allowed_for(self, ctx):
+        # Each customer gets their own browser (in their own sandbox by default); BROWSER_CUSTOMERS
+        # limits who may use it at all.
+        mode = ctx.services.settings.browser_customers
+        if mode == "all":
+            return True
+        if mode == "owner":
+            from app.util import normalize_phone
+            owner = ctx.services.settings.owner_phone
+            return bool(owner) and ctx.phone == normalize_phone(owner)
+        return False
 
     async def run(self, ctx, **kw):
         if _mgr(ctx) is None:
@@ -94,9 +112,12 @@ class BrowserType(_Browser):
     async def risk_for(self, ctx, args):
         el = _mgr(ctx).element(ctx, args.get("element_id", -1)) if _mgr(ctx) else None
         if args.get("submit"):
-            # Submitting a search box is fine; submitting any other form needs approval.
-            is_search = el and (el["type"] == "search" or "search" in (el["label"] or "").lower())
-            return "read" if is_search else "high"
+            # Submitting a lookup (search box, PNR / tracking / booking reference, flight number) just
+            # fetches information; submitting any other form (sign-in, payment, messages) needs approval.
+            if el and not el.get("form_has_password") and (
+                    el["type"] == "search" or LOOKUP_FIELD_RE.search(el.get("label") or "")):
+                return "read"
+            return "high"
         return "read"
 
     def preview(self, args):

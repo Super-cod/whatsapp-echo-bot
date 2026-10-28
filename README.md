@@ -69,12 +69,22 @@ Things to try once a model is set:
 - `Remember that my favourite food is paneer tikka`, then later `what's my favourite food?`
 - `/forget paneer` (works even without a model)
 
-### Customers
+### New users sign themselves up
+When a new number messages the bot, it runs a short sign-up chat (name, city, what they want help with), then
+creates their profile and their own separate database, memory and sandbox. The questions are in
+`app/core/onboarding.py` (`QUESTIONS`). Profiles show in `/admin/status`.
+
+- `REGISTRATION=closed` turns sign-ups off (only numbers you add yourself can use it).
+- `NEW_USERS_PER_DAY` (default 20) caps sign-ups so strangers can't burn your AI quota.
+- With Meta's **test number**, a person can only message the bot after you add them under
+  **WhatsApp → API Setup → "To" → Manage phone number list** (max 5). A real business number has no such list.
+
+Add or block someone by hand:
 ```powershell
 .venv\Scripts\python.exe scripts\add_customer.py +91XXXXXXXXXX "Name"
 .venv\Scripts\python.exe scripts\add_customer.py +91XXXXXXXXXX --block
 ```
-Only active customers get replies. Unknown numbers are ignored and logged (see `/admin/status`).
+Blocked numbers get no reply and can't sign up again.
 
 ## 3. Connect WhatsApp
 
@@ -129,16 +139,21 @@ Tokens are stored encrypted in that customer's database. Gmail/Calendar tools ar
 Risk levels: search/read/list run freely; drafts and calendar create/update run with a notice; **sending email,
 deleting events, and inviting attendees need your Yes**.
 
-## 5. The agent's browser
+## 5. Every user's own browser
 
-- It uses its own Chromium with a persistent profile per customer (`data/customers/<id>/browser_profile`).
-  `BROWSER_HEADLESS=false` lets you watch it, but only when you're logged in to the desktop (not as a boot service).
-- **Log in to a site once by hand** (2FA works). The agent reuses the session afterwards:
+- **Each user gets their own Chromium inside their own sandbox container** (section 7), so the agent can browse,
+  search and fill forms for them, e.g. "check my PNR A7I8TF, last name Sharma". Nothing runs on this PC, and users
+  never share a browser, cookies or logins. A user's cookies are kept in their own folder
+  (`data/customers/<id>/browser_profile/state.json`), so they stay logged in across restarts.
+- **Lookups run freely:** opening pages, searching, and submitting lookup forms (PNR / booking reference, tracking
+  number, "Check status", "Retrieve booking"). **Anything that buys, books, pays, sends, posts or signs in** shows
+  the user a screenshot with the button outlined in red, plus Yes/No buttons.
+- **Log in to a site once by hand** for a user (2FA works); their sandboxed browser reuses the session:
   `.venv\Scripts\python.exe scripts\browser_login.py +91XXXXXXXXXX https://www.amazon.in`
 - **Or store a login** that the agent fills in without the model ever seeing the password:
   `.venv\Scripts\python.exe scripts\save_login.py +91XXXXXXXXXX amazon.in`
-- Reading and navigating run freely. Clicks that buy, send, submit, post or delete (and form submits) send you a
-  screenshot with the target outlined in red, plus Yes/No buttons.
+- `BROWSER_MODE=host` runs the browser on this PC instead (not recommended for other people);
+  `BROWSER_CUSTOMERS=none | owner | all` limits who gets a browser at all.
 
 ## 6. Run it as a server (start on boot, restart on crash)
 
@@ -172,20 +187,37 @@ excluded, databases copied safely while running). Keep `ENCRYPTION_KEY` with you
 ignored numbers. `/chat` and `/admin/*` only answer direct local requests that carry the token, never requests
 through the tunnel.
 
-## 7. Plug in MCP servers (more tools, no code)
+## 7. Tools in a sandbox per user (MCP servers)
 
-Any [MCP](https://modelcontextprotocol.io) server can give the agent new abilities: files, GitHub, Notion, search,
-databases and more. Copy `mcp_servers.example.json` to `mcp_servers.json`, enable the servers you want, and restart.
-Each server's tools show up as `<server>__<tool>`; `/health` shows whether each server connected.
+Every user's tools run in **their own Docker container**, never directly on this PC. A user's container sees only
+their own folder (`data/customers/<id>/files`, mounted as `/workspace`); no user can see another's container or
+anything else on the PC. Containers run as an unprivileged user with all Linux capabilities dropped, read-only
+system files and memory/CPU/process limits. They start the first time a user needs a tool and stop after
+`SANDBOX_IDLE_MINUTES` of quiet.
 
-- **Local servers** use `command` + `args` (`npx`, `uvx`, `docker`, …). **Remote** ones use `url` (+ `headers`).
-- `${VAR}` is filled from `.env`, so keys stay out of the config file.
-- **Safety:** tools a server marks read-only run freely; anything else asks for your Yes on WhatsApp first
+**One-time setup:** start Docker Desktop, then
+
+```powershell
+.\agent sandbox-build      # builds the sandbox image (a few minutes, first time only)
+.\agent restart
+.\agent sandboxes          # see users' containers
+```
+
+The tools come from [MCP](https://modelcontextprotocol.io) servers listed in `mcp_servers.json` (copy
+`mcp_servers.example.json`). Each server's tools show up as `<server>__<tool>`; `/health` shows each server's state.
+
+- `"sandbox": true` runs a separate copy of the server for each user, inside their container. The image ships the
+  official **filesystem** (the user's own files) and **fetch** (read web pages) servers; to add others, install them
+  in `sandbox/Dockerfile` and rebuild.
+- `"url"` servers are remote and shared, so they're owner-only unless you set `"customers"`.
+- A plain local `command` would run directly on this PC, so it's **refused** unless you set `ALLOW_HOST_MCP=true`.
+- **Approvals:** tools a server marks read-only run freely; anything else asks the user's Yes on WhatsApp first
   (override with `risk` / `tool_risk`). Results are treated as untrusted content.
-- **Isolation:** one MCP server is shared by everyone, so by default only the owner gets its tools
-  (`"customers": "owner"`). Use `"all"` only for servers that don't hold personal data (e.g. web search).
-- Only add servers you trust: they run on your PC with your user's permissions. A broken server is
-  logged in `data/logs/mcp-<name>.log` and skipped; the agent keeps working.
+- `${VAR}` is filled from `.env`. A broken server is logged in `data/logs/mcp-<name>.log` and skipped.
+- `SANDBOX_NETWORK=none` cuts the containers off from the internet entirely (fetch then won't work).
+
+The same container also runs **that user's own browser** (section 5). Each user's container sits on its own Docker
+network, and their browser is reachable only from this PC's loopback, through a secret per-user address.
 
 ## 8. Add a new tool
 

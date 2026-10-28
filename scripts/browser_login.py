@@ -40,11 +40,19 @@ def main():
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(args.url)
         print(f"Log in for {c.name} in the browser window, then close the window to save the session.")
-        try:
-            while ctx.pages:
-                ctx.pages[0].wait_for_event("close", timeout=0)
-        except Exception:
-            pass
+        # Keep copying the cookies into this customer's own folder as they log in; their sandboxed
+        # browser loads them from there (the window may close before we get a last chance).
+        state = profile / "state.json"
+        while True:
+            try:
+                ctx.storage_state(path=str(state))
+                if not ctx.pages:
+                    break
+                ctx.pages[0].wait_for_event("close", timeout=3000)
+            except Exception as e:
+                if "Timeout" in type(e).__name__ or "Timeout" in str(e):
+                    continue
+                break
         try:
             ctx.close()
         except Exception:

@@ -1,22 +1,33 @@
-"""The agent's own Chromium, via Playwright.
+"""The agent's own Chromium, via Playwright. One separate browser per customer.
 
-- One persistent profile per customer (data/customers/<id>/browser_profile), so logins survive restarts.
-- One browser open at a time; switching customer closes the previous one. Closed after idle timeout.
-- Playwright runs on its own thread + event loop. That keeps it working on Windows even when
-  uvicorn's --reload switches the main loop to one that can't start subprocesses.
+BROWSER_MODE=sandbox (default): each customer's Chromium runs inside their own sandbox
+container (app/sandbox.py) and we drive it remotely. Nothing runs on this PC. Their cookies
+and logins are saved to their own folder (browser_profile/state.json), so they survive restarts.
+
+BROWSER_MODE=host: Chromium runs on this PC with a persistent profile per customer.
+
+Sessions are per customer and independent: two customers can browse at the same time, and
+an idle browser is closed after BROWSER_IDLE_TIMEOUT. Playwright runs on its own thread + event
+loop, which keeps it working on Windows whatever loop uvicorn uses.
 """
 import asyncio
 import logging
+import re
 import sys
 import threading
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-RISKY_WORDS = ("buy", "pay", "purchase", "order", "checkout", "check out", "send", "submit", "confirm",
-               "delete", "remove", "post", "publish", "book", "subscribe", "sign up", "register",
-               "transfer", "place", "donate", "apply", "upload", "share", "reply", "tweet", "save changes")
+# Clicking these needs the user's Yes. Whole words, so "booking" / "check booking" don't count as "book".
+RISKY_RE = re.compile(r"\b(buy|pay|payment|purchase|order now|place order|checkout|check out|send|submit|confirm|delete|remove|"
+                      r"post|publish|book|book now|subscribe|sign up|register|transfer|place order|donate|apply|"
+                      r"upload|share|reply|tweet|save changes|proceed to pay|cancel booking|cancel ticket)\b", re.I)
+# Buttons that only look something up are safe to press without asking.
+LOOKUP_RE = re.compile(r"\b(search|find|look ?up|check|track|status|retrieve|view|show|get details|go|filter|"
+                       r"sort|load more|more results|next page|previous|refresh)\b", re.I)
 
 COOKIE_WORDS = ("accept all", "accept cookies", "i agree", "agree", "allow all", "got it", "accept")
 
@@ -33,33 +44,49 @@ ELEMENTS_JS = r"""
     const val = el.getAttribute('type') === 'password' ? '' : (el.value || '');
     const label = (el.innerText || val || el.getAttribute('aria-label') || el.getAttribute('placeholder') ||
                    el.getAttribute('title') || el.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    const form = el.closest('form');
     out.push({id: i, tag: el.tagName.toLowerCase(), type: (el.getAttribute('type') || '').toLowerCase(),
               role: el.getAttribute('role') || '', label, href: (el.getAttribute('href') || '').slice(0, 120),
-              in_form: !!el.closest('form'), password: el.getAttribute('type') === 'password'});
+              in_form: !!form, form_has_password: !!(form && form.querySelector('input[type=password]')),
+              password: el.getAttribute('type') === 'password'});
     if (i >= 150) break;
   }
   return out;
 }
 """
 
+# Ask the remote server for full Chromium (not the separate "headless shell" build).
+_REMOTE_HEADERS = {"x-playwright-launch-options": '{"channel":"chromium"}'}
+
 
 class BrowserError(RuntimeError):
     pass
 
 
+@dataclass
+class _Session:
+    customer_id: str
+    profile_dir: Path
+    browser: object = None      # remote Browser (sandbox mode)
+    context: object = None
+    page: object = None
+    elements: dict = field(default_factory=dict)
+    last_used: float = 0.0
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
 class BrowserManager:
-    def __init__(self, settings):
+    def __init__(self, settings, sandbox=None):
         self.s = settings
+        self.sandbox = sandbox
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._thread: threading.Thread | None = None
         self._pw = None
-        self._context = None
-        self._page = None
-        self._customer: str | None = None
-        self._elements: dict[int, dict] = {}
-        self._last_used = 0.0
-        self._lock: asyncio.Lock | None = None
+        self._sessions: dict[str, _Session] = {}
         self._idle_task = None
+
+    @property
+    def mode(self) -> str:
+        return "host" if self.s.browser_mode == "host" else "sandbox"
 
     # --- threading plumbing ---------------------------------------------------------------
     def _ensure_loop(self):
@@ -70,22 +97,36 @@ class BrowserManager:
 
         def run():
             asyncio.set_event_loop(loop)
-            self._lock = asyncio.Lock()
             ready.set()
             loop.run_forever()
 
-        self._thread = threading.Thread(target=run, name="browser", daemon=True)
-        self._thread.start()
+        threading.Thread(target=run, name="browser", daemon=True).start()
         ready.wait()
         self._loop = loop
 
-    async def _call(self, coro_fn, *args, timeout: float = 90):
-        """Run coro_fn(*args) on the browser thread and await the result here."""
+    async def _call(self, ctx, coro_fn, *args, timeout: float = 120):
+        """Run coro_fn(session, *args) on the browser thread, one action at a time per customer."""
         self._ensure_loop()
 
         async def guarded():
-            async with self._lock:
-                return await coro_fn(*args)
+            sess = self._sessions.get(ctx.customer_id)
+            if sess is None:
+                sess = self._sessions[ctx.customer_id] = _Session(ctx.customer_id, Path(ctx.browser_profile_dir))
+            async with sess.lock:
+                sess.last_used = time.monotonic()
+                try:
+                    return await coro_fn(sess, ctx, *args)
+                except Exception as e:
+                    if not _is_closed_error(e):
+                        raise
+                    # The browser went away (crash, sandbox restarted…): start fresh instead of
+                    # reusing a dead connection.
+                    log.warning("Browser for %s was closed (%s); reconnecting", ctx.customer_id, type(e).__name__)
+                    await self._close_session(sess)
+                    if getattr(coro_fn, "retry_on_restart", False):
+                        return await coro_fn(sess, ctx, *args)
+                    raise BrowserError("The browser had to restart, so the open page was lost. "
+                                       "Open it again with browser_open.")
         fut = asyncio.run_coroutine_threadsafe(guarded(), self._loop)
         try:
             return await asyncio.wait_for(asyncio.wrap_future(fut), timeout)
@@ -94,51 +135,91 @@ class BrowserManager:
             raise BrowserError(f"Browser action timed out after {timeout}s")
 
     # --- lifecycle (browser thread) ---------------------------------------------------------------
-    async def _page_for(self, customer_id: str, profile_dir: Path):
-        if self._customer != customer_id:
-            await self._close()
-        if self._context is None:
-            if self._pw is None:
-                from playwright.async_api import async_playwright
-                self._pw = await async_playwright().start()
-            profile_dir.mkdir(parents=True, exist_ok=True)
-            self._context = await self._pw.chromium.launch_persistent_context(
-                # channel="chromium": full Chromium even when headless (not the stripped headless shell).
-                user_data_dir=str(profile_dir), headless=self.s.browser_headless, channel="chromium",
-                viewport={"width": 1280, "height": 900}, accept_downloads=False,
-                args=["--disable-blink-features=AutomationControlled"])
-            self._context.set_default_timeout(15_000)
-            self._context.on("page", self._on_new_page)
-            self._customer = customer_id
-            self._page = self._context.pages[0] if self._context.pages else await self._context.new_page()
-            self._page.on("dialog", lambda d: asyncio.ensure_future(d.dismiss()))
-            self._elements = {}
-            if self._idle_task is None:
-                self._idle_task = asyncio.get_running_loop().create_task(self._idle_closer())
-        if self._page is None or self._page.is_closed():
-            self._page = await self._context.new_page()
-        self._last_used = time.monotonic()
-        return self._page
+    async def _playwright(self):
+        if self._pw is None:
+            from playwright.async_api import async_playwright
+            self._pw = await async_playwright().start()
+        if self._idle_task is None:
+            self._idle_task = asyncio.get_running_loop().create_task(self._idle_closer())
+        return self._pw
 
-    def _on_new_page(self, page):
-        self._page = page  # follow popups / target=_blank links
+    async def _page_for(self, sess: _Session, ctx):
+        if sess.browser is not None and not sess.browser.is_connected():
+            log.info("Browser connection for %s was lost; reconnecting", sess.customer_id)
+            await self._close_session(sess)
+        if sess.context is None:
+            pw = await self._playwright()
+            sess.profile_dir.mkdir(parents=True, exist_ok=True)
+            if self.mode == "sandbox":
+                if self.sandbox is None:
+                    raise BrowserError("The browser sandbox isn't available.")
+                try:
+                    endpoint = await self.sandbox.browser_endpoint(ctx.customer_id, ctx.files_dir)
+                except Exception as e:
+                    raise BrowserError(f"Couldn't start your browser sandbox: {e}")
+                sess.browser = await self._connect(pw, endpoint)
+                state = sess.profile_dir / "state.json"
+                sess.context = await sess.browser.new_context(
+                    storage_state=str(state) if state.exists() else None,
+                    viewport={"width": 1280, "height": 900}, accept_downloads=False, locale="en-IN")
+            else:
+                sess.context = await pw.chromium.launch_persistent_context(
+                    # channel="chromium": full Chromium even when headless (not the stripped headless shell).
+                    user_data_dir=str(sess.profile_dir), headless=self.s.browser_headless, channel="chromium",
+                    viewport={"width": 1280, "height": 900}, accept_downloads=False,
+                    args=["--disable-blink-features=AutomationControlled"])
+            sess.context.set_default_timeout(15_000)
+            sess.context.on("page", lambda page, s=sess: self._on_new_page(s, page))
+            sess.page = sess.context.pages[0] if sess.context.pages else await sess.context.new_page()
+            sess.page.on("dialog", lambda d: asyncio.ensure_future(d.dismiss()))
+            sess.elements = {}
+        if sess.page is None or sess.page.is_closed():
+            sess.page = await sess.context.new_page()
+        return sess.page
+
+    @staticmethod
+    async def _connect(pw, endpoint: str):
+        last = None
+        for _ in range(20):  # the server inside a fresh container needs a moment
+            try:
+                return await pw.chromium.connect(endpoint, headers=_REMOTE_HEADERS, timeout=10_000)
+            except Exception as e:
+                last = e
+                await asyncio.sleep(1)
+        raise BrowserError(f"Couldn't connect to your browser sandbox: {last}")
+
+    @staticmethod
+    def _on_new_page(sess: _Session, page):
+        sess.page = page  # follow popups / target=_blank links
         page.on("dialog", lambda d: asyncio.ensure_future(d.dismiss()))
 
-    async def _close(self):
-        if self._context is not None:
+    async def _save_state(self, sess: _Session):
+        """Keep this customer's cookies/logins in their own folder (sandbox mode)."""
+        if self.mode == "sandbox" and sess.context is not None:
             try:
-                await self._context.close()
-            except Exception:
-                pass
-        self._context, self._page, self._customer, self._elements = None, None, None, {}
+                await sess.context.storage_state(path=str(sess.profile_dir / "state.json"))
+            except Exception as e:
+                log.debug("Could not save browser state: %s", e)
+
+    async def _close_session(self, sess: _Session):
+        await self._save_state(sess)
+        for obj in (sess.context, sess.browser):
+            if obj is not None:
+                try:
+                    await obj.close()
+                except Exception:
+                    pass
+        sess.browser = sess.context = sess.page = None
+        sess.elements = {}
 
     async def _idle_closer(self):
         while True:
             await asyncio.sleep(15)
-            if self._context and time.monotonic() - self._last_used > self.s.browser_idle_timeout:
-                async with self._lock:
-                    log.info("Closing idle browser")
-                    await self._close()
+            for sess in list(self._sessions.values()):
+                if sess.context and time.monotonic() - sess.last_used > self.s.browser_idle_timeout:
+                    async with sess.lock:
+                        log.info("Closing idle browser for %s", sess.customer_id)
+                        await self._close_session(sess)
 
     async def shutdown(self):
         if not self._loop:
@@ -148,12 +229,14 @@ class BrowserManager:
             if self._idle_task:
                 self._idle_task.cancel()
                 self._idle_task = None
-            await self._close()
+            for sess in list(self._sessions.values()):
+                await self._close_session(sess)
             if self._pw:
                 await self._pw.stop()
                 self._pw = None
+        fut = asyncio.run_coroutine_threadsafe(stop(), self._loop)
         try:
-            await self._call(stop, timeout=20)
+            await asyncio.wait_for(asyncio.wrap_future(fut), 30)
         except Exception:
             pass
         self._loop.call_soon_threadsafe(self._loop.stop)
@@ -161,25 +244,26 @@ class BrowserManager:
 
     # --- operations (called from the app loop) ---------------------------------------------------
     async def open(self, ctx, url: str) -> str:
-        async def op():
-            page = await self._page_for(ctx.customer_id, ctx.browser_profile_dir)
+        async def op(sess, ctx):
+            page = await self._page_for(sess, ctx)
             try:
                 await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
             except Exception as e:
                 raise BrowserError(f"Could not open {url}: {e}")
             await self._settle(page)
             await self._dismiss_cookies(page)
+            await self._save_state(sess)
             return f"Opened {page.url} — title: {await page.title()}"
-        return await self._call(op)
+        op.retry_on_restart = True  # opening a page is safe to simply try again on a fresh browser
+        return await self._call(ctx, op)
 
     async def read(self, ctx, max_chars: int = 8000) -> str:
-        async def op():
-            page = await self._require_page(ctx)
+        async def op(sess, ctx):
+            page = self._require_page(sess)
             await self._settle(page)
             elements = await page.evaluate(ELEMENTS_JS)
-            self._elements = {e["id"]: e for e in elements}
-            text = await page.evaluate("() => document.body ? document.body.innerText : ''")
-            text = text.strip()
+            sess.elements = {e["id"]: e for e in elements}
+            text = (await page.evaluate("() => document.body ? document.body.innerText : ''")).strip()
             if len(text) > max_chars:
                 text = text[:max_chars] + "\n…[page text truncated]"
             lines = [f"[{e['id']}] {e['tag']}{'/' + e['type'] if e['type'] else ''} "
@@ -188,27 +272,30 @@ class BrowserManager:
             return (f"URL: {page.url}\nTitle: {await page.title()}\n\n--- Page text ---\n{text}\n\n"
                     f"--- Interactive elements (use the number with browser_click / browser_type) ---\n"
                     + "\n".join(lines))
-        return await self._call(op)
+        return await self._call(ctx, op)
 
     def element(self, ctx, element_id: int) -> dict | None:
-        if self._customer != ctx.customer_id:
+        sess = self._sessions.get(ctx.customer_id)
+        try:
+            return sess.elements.get(int(element_id)) if sess else None
+        except (TypeError, ValueError):
             return None
-        return self._elements.get(int(element_id))
 
     async def click(self, ctx, element_id: int) -> str:
-        async def op():
-            page = await self._require_page(ctx)
+        async def op(sess, ctx):
+            page = self._require_page(sess)
             loc = page.locator(f'[data-agent-id="{int(element_id)}"]')
             if await loc.count() == 0:
                 raise BrowserError(f"Element {element_id} not found; call browser_read again.")
             await loc.first.click(timeout=10_000)
             await self._settle(page)
-            return f"Clicked [{element_id}]. Now at {page.url} — {await page.title()}"
-        return await self._call(op)
+            await self._save_state(sess)
+            return f"Clicked [{element_id}]. Now at {sess.page.url} — {await sess.page.title()}"
+        return await self._call(ctx, op)
 
     async def type(self, ctx, element_id: int, text: str, submit: bool = False) -> str:
-        async def op():
-            page = await self._require_page(ctx)
+        async def op(sess, ctx):
+            page = self._require_page(sess)
             loc = page.locator(f'[data-agent-id="{int(element_id)}"]')
             if await loc.count() == 0:
                 raise BrowserError(f"Element {element_id} not found; call browser_read again.")
@@ -216,73 +303,73 @@ class BrowserManager:
             if submit:
                 await loc.first.press("Enter")
                 await self._settle(page)
-            return f"Typed into [{element_id}]{' and pressed Enter' if submit else ''}. Now at {page.url}"
-        return await self._call(op)
+                await self._save_state(sess)
+            return f"Typed into [{element_id}]{' and pressed Enter' if submit else ''}. Now at {sess.page.url}"
+        return await self._call(ctx, op)
 
     async def press(self, ctx, key: str) -> str:
-        async def op():
-            page = await self._require_page(ctx)
+        async def op(sess, ctx):
+            page = self._require_page(sess)
             await page.keyboard.press(key)
             await self._settle(page)
-            return f"Pressed {key}. Now at {page.url}"
-        return await self._call(op)
+            return f"Pressed {key}. Now at {sess.page.url}"
+        return await self._call(ctx, op)
 
     async def focused_in_form(self, ctx) -> bool:
-        async def op():
-            page = await self._require_page(ctx)
+        async def op(sess, ctx):
+            page = self._require_page(sess)
             return await page.evaluate("() => { const a = document.activeElement; return !!(a && (a.closest('form') || "
                                        "['input','textarea'].includes(a.tagName.toLowerCase()))); }")
         try:
-            return await self._call(op)
+            return await self._call(ctx, op)
         except Exception:
             return True  # unknown -> treat as risky
 
     async def screenshot(self, ctx, path: Path, highlight: int | None = None) -> Path:
-        async def op():
-            page = await self._require_page(ctx)
+        async def op(sess, ctx):
+            page = self._require_page(sess)
             if highlight is not None:
                 await page.evaluate(
                     "(id) => { const e = document.querySelector(`[data-agent-id=\"${id}\"]`);"
                     " if (e) { e.scrollIntoView({block: 'center'}); e.style.outline = '4px solid red'; } }",
                     int(highlight))
             path.parent.mkdir(parents=True, exist_ok=True)
-            await page.screenshot(path=str(path))
+            await page.screenshot(path=str(path))  # written on this side, into the customer's own folder
             return path
-        return await self._call(op)
+        return await self._call(ctx, op)
 
     async def back(self, ctx) -> str:
-        async def op():
-            page = await self._require_page(ctx)
+        async def op(sess, ctx):
+            page = self._require_page(sess)
             await page.go_back()
             await self._settle(page)
             return f"Went back to {page.url}"
-        return await self._call(op)
+        return await self._call(ctx, op)
 
     async def fill_secret(self, ctx, element_id: int, secret: str):
         """Type a stored secret (password) without it ever passing through the model."""
-        async def op():
-            page = await self._require_page(ctx)
+        async def op(sess, ctx):
+            page = self._require_page(sess)
             await page.locator(f'[data-agent-id="{int(element_id)}"]').first.fill(secret, timeout=10_000)
-        await self._call(op)
+        await self._call(ctx, op)
 
     async def current_url(self, ctx) -> str | None:
-        async def op():
-            return self._page.url if self._page and self._customer == ctx.customer_id else None
-        return await self._call(op)
+        async def op(sess, ctx):
+            return sess.page.url if sess.page and not sess.page.is_closed() else None
+        return await self._call(ctx, op)
 
     async def close(self, ctx) -> str:
-        async def op():
-            if self._customer == ctx.customer_id:
-                await self._close()
+        async def op(sess, ctx):
+            await self._close_session(sess)
             return "Browser closed."
-        return await self._call(op)
+        return await self._call(ctx, op)
 
     # --- helpers (browser thread) ------------------------------------------------------------------
-    async def _require_page(self, ctx):
-        if self._customer != ctx.customer_id or self._page is None:
+    @staticmethod
+    def _require_page(sess: _Session):
+        if sess.page is None or sess.page.is_closed():
             raise BrowserError("No page open. Use browser_open first.")
-        self._last_used = time.monotonic()
-        return self._page
+        return sess.page
 
     @staticmethod
     async def _settle(page):
@@ -304,13 +391,24 @@ class BrowserManager:
                 continue
 
 
+def _is_closed_error(e: Exception) -> bool:
+    msg = f"{type(e).__name__} {e}".lower()
+    return any(s in msg for s in ("targetclosed", "has been closed", "browser closed", "connection closed",
+                                  "websocket closed", "browser has disconnected"))
+
+
 def click_is_risky(el: dict | None) -> bool:
-    """Clicking something that submits, buys, sends, deletes or posts needs approval."""
+    """Clicking something that submits, buys, sends, deletes or posts needs approval.
+    Pure lookups (search, check status, retrieve booking, track) don't."""
     if el is None:
         return True  # unknown element: be safe
-    label = (el.get("label") or "").lower()
-    if any(w in label for w in RISKY_WORDS):
+    label = el.get("label") or ""
+    if RISKY_RE.search(label):
         return True
+    if el.get("form_has_password"):
+        return True  # signing in to an account: ask first
+    if LOOKUP_RE.search(label):
+        return False
     if el["tag"] == "input" and el["type"] in ("submit", "image"):
         return True
     if el["tag"] == "button" and el.get("in_form") and el["type"] in ("", "submit"):

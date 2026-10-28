@@ -5,6 +5,8 @@ r"""One command for everything: the agent, the public tunnel and your MCP server
     .\agent stop         stop everything
     .\agent restart      stop, then start in the background (use after changing code or .env)
     .\agent status       is it running? shows your links
+    .\agent sandbox-build   build the per-user sandbox image (once; needs Docker Desktop running)
+    .\agent sandboxes       list users' sandbox containers
 
 (agent.bat on Windows, ./agent.sh on Linux/macOS; both just run `python agent.py ...`.)
 Crashed parts restart by themselves. To also start at boot, install the service (README section 6).
@@ -78,6 +80,15 @@ def stop(s) -> int:
         if health(s.port) is None:
             break
         time.sleep(0.5)
+    # Per-user sandbox containers (the agent is force-stopped, so it can't stop them itself).
+    try:
+        ids = subprocess.run(["docker", "ps", "-q", "--filter", "label=personal-agent-sandbox"],
+                             capture_output=True, text=True, timeout=20).stdout.split()
+        if ids:
+            subprocess.run(["docker", "stop", "-t", "5", *ids], capture_output=True, timeout=60)
+            print(f"Stopped {len(ids)} user sandbox(es).")
+    except (OSError, subprocess.SubprocessError):
+        pass  # Docker not installed or not running: nothing to stop
     print(f"Stopped ({len(procs)} process(es))." if procs else "Nothing was running.")
     return 0
 
@@ -171,6 +182,14 @@ def main():
     if cmd == "status":
         links(s, health(s.port))
         return 0
+    if cmd == "sandbox-build":
+        print(f"Building the per-user sandbox image {s.sandbox_image} (first time takes a few minutes)…")
+        code = subprocess.call(["docker", "build", "-t", s.sandbox_image, str(ROOT / "sandbox")])
+        print("Done. Now run: .\\agent restart" if code == 0 else "Build failed (is Docker Desktop running?)")
+        return code
+    if cmd == "sandboxes":
+        return subprocess.call(["docker", "ps", "-a", "--filter", "label=personal-agent-sandbox",
+                                "--format", "table {{.Names}}\t{{.Status}}\t{{.RunningFor}}"])
     print(__doc__)
     return 1
 

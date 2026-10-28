@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS unknown_senders (
     preview TEXT,
     received_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS signups (
+    phone_e164 TEXT PRIMARY KEY,
+    channel TEXT NOT NULL,
+    step INTEGER NOT NULL DEFAULT 0,
+    answers_json TEXT NOT NULL DEFAULT '{}',
+    started_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -115,6 +123,41 @@ class Registry:
         with self.lock:
             self.db.execute("UPDATE customers SET last_inbound_at = ?, last_channel = ? WHERE id = ?",
                             (now_iso(), channel, customer_id))
+
+    def update_settings(self, customer_id: str, values: dict):
+        """Merge values into a customer's settings_json (their profile lives under "profile")."""
+        with self.lock:
+            c = self.get(customer_id)
+            merged = {**(c.settings if c else {}), **values}
+            self.db.execute("UPDATE customers SET settings_json = ? WHERE id = ?",
+                            (json.dumps(merged, ensure_ascii=False), customer_id))
+
+    def created_since(self, iso_time: str) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM customers WHERE created_at >= ?", (iso_time,)).fetchone()[0]
+
+    # --- sign-ups in progress ------------------------------------------------------------
+    def get_signup(self, phone: str) -> dict | None:
+        r = self.db.execute("SELECT * FROM signups WHERE phone_e164 = ?", (normalize_phone(phone),)).fetchone()
+        if not r:
+            return None
+        return {"phone": r["phone_e164"], "channel": r["channel"], "step": r["step"],
+                "answers": json.loads(r["answers_json"]), "started_at": r["started_at"]}
+
+    def save_signup(self, phone: str, channel: str, step: int, answers: dict):
+        now = now_iso()
+        with self.lock:
+            self.db.execute(
+                "INSERT INTO signups (phone_e164, channel, step, answers_json, started_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(phone_e164) DO UPDATE SET step = excluded.step, "
+                "answers_json = excluded.answers_json, updated_at = excluded.updated_at",
+                (normalize_phone(phone), channel, step, json.dumps(answers, ensure_ascii=False), now, now))
+
+    def delete_signup(self, phone: str):
+        with self.lock:
+            self.db.execute("DELETE FROM signups WHERE phone_e164 = ?", (normalize_phone(phone),))
+
+    def signups_started_since(self, iso_time: str) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM signups WHERE started_at >= ?", (iso_time,)).fetchone()[0]
 
     def log_unknown_sender(self, phone: str, channel: str, preview: str):
         with self.lock:

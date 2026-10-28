@@ -79,6 +79,8 @@ class Settings:
 
     # Safety
     approval_timeout_minutes: int = 30
+    registration: str = "open"  # open = new numbers get a sign-up chat | closed = only add_customer.py
+    new_users_per_day: int = 20
 
     # Scheduler
     scheduler_interval_seconds: int = 10
@@ -89,6 +91,8 @@ class Settings:
     public_base_url: str = "http://localhost:8000"
 
     # Browser
+    browser_mode: str = "sandbox"  # sandbox = each user's browser runs in their own container | host = on this PC
+    browser_customers: str = "all"  # who may use the browser: none | owner | all
     browser_headless: bool = True
     browser_idle_timeout: int = 300
 
@@ -100,6 +104,14 @@ class Settings:
 
     # MCP servers (extra tools); see mcp_servers.example.json
     mcp_config: Path = ROOT / "mcp_servers.json"
+    allow_host_mcp: bool = False  # run non-sandboxed local MCP servers directly on this PC?
+
+    # Per-customer sandboxes (Docker)
+    sandbox_image: str = "personal-agent-sandbox:1"
+    sandbox_memory: str = "1536m"  # room for Chromium
+    sandbox_cpus: float = 1.0
+    sandbox_network: str = "bridge"  # bridge = internet access; none = fully offline
+    sandbox_idle_minutes: int = 20
 
     extra: dict = field(default_factory=dict)
 
@@ -172,15 +184,25 @@ def load_settings(env_file: Path | None = None) -> Settings:
         search_provider=e("SEARCH_PROVIDER", "duckduckgo").lower(),
         search_api_key=e("SEARCH_API_KEY", ""),
         approval_timeout_minutes=_int(e("APPROVAL_TIMEOUT_MINUTES"), 30),
+        registration=e("REGISTRATION", "open").strip().lower(),
+        new_users_per_day=_int(e("NEW_USERS_PER_DAY"), 20),
         scheduler_interval_seconds=_int(e("SCHEDULER_INTERVAL_SECONDS"), 10),
         google_client_id=e("GOOGLE_CLIENT_ID", ""),
         google_client_secret=e("GOOGLE_CLIENT_SECRET", ""),
         public_base_url=e("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/"),
+        browser_mode=e("BROWSER_MODE", "sandbox").strip().lower(),
+        browser_customers=e("BROWSER_CUSTOMERS", "all").strip().lower(),
         browser_headless=_bool(e("BROWSER_HEADLESS"), True),
         browser_idle_timeout=_int(e("BROWSER_IDLE_TIMEOUT"), 300),
         tunnel_provider=e("TUNNEL_PROVIDER", "cloudflare").lower(),
         cloudflare_tunnel_name=e("CLOUDFLARE_TUNNEL_NAME", ""),
         cloudflare_tunnel_token=e("CLOUDFLARE_TUNNEL_TOKEN", ""),
         mcp_config=Path(e("MCP_CONFIG") or ROOT / "mcp_servers.json"),
+        allow_host_mcp=_bool(e("ALLOW_HOST_MCP"), False),
+        sandbox_image=e("SANDBOX_IMAGE", "personal-agent-sandbox:1"),
+        sandbox_memory=e("SANDBOX_MEMORY", "1536m"),
+        sandbox_cpus=_float(e("SANDBOX_CPUS"), 1.0),
+        sandbox_network=e("SANDBOX_NETWORK", "bridge"),
+        sandbox_idle_minutes=_int(e("SANDBOX_IDLE_MINUTES"), 20),
         ngrok_domain=e("NGROK_DOMAIN", ""),
     )

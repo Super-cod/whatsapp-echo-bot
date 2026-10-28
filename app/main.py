@@ -10,6 +10,7 @@ from app.channels.whatsapp import WhatsAppChannel, build_router as whatsapp_rout
 from app.config import Settings, load_settings
 from app.core.llm import build_llm
 from app.core.google_auth import build_router as google_router
+from app.core.mcp_client import MCPManager
 from app.core.memory import Memory
 from app.core.security import Crypto
 from app.core.scheduler import Scheduler
@@ -26,6 +27,7 @@ def build_services(settings: Settings, llm=None, tools=None) -> Services:
     services.scheduler = Scheduler(services)
     services.memory = Memory(services)
     services.browser = BrowserManager(settings)
+    services.mcp = MCPManager(settings, settings.mcp_config)
     if settings.encryption_key:
         services.crypto = Crypto(settings.encryption_key)
     services.register_channel(LocalChannel())
@@ -61,6 +63,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
             "whatsapp_configured": settings.whatsapp_configured,
             "queue_depth": services.queue.depth(),
             "last_job_at": services.queue.last_job_at,
+            "mcp_servers": dict(services.mcp.status) if services.mcp else {},
         }
 
     return app

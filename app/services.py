@@ -28,6 +28,7 @@ class Services:
         self.browser = None
         self.scheduler = None
         self.memory = None
+        self.mcp = None
 
     def register_channel(self, channel: Channel):
         self.channels[channel.name] = channel
@@ -53,11 +54,17 @@ class Services:
         await self.queue.start()
         if self.scheduler:
             await self.scheduler.start()
+        if self.mcp and self.tools is not None:
+            # Connect in the background: a first `npx` download can take a minute.
+            from app.core.tasks_util import spawn
+            spawn(self.mcp.start(self.tools), "mcp-start")
 
     async def stop(self):
         if self.scheduler:
             await self.scheduler.stop()
         await self.queue.stop()
+        if self.mcp:
+            await self.mcp.shutdown()
         if self.browser:
             await self.browser.shutdown()
         self.store.close_all()

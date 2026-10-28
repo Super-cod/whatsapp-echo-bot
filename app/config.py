@@ -98,6 +98,9 @@ class Settings:
     cloudflare_tunnel_token: str = ""
     ngrok_domain: str = ""
 
+    # MCP servers (extra tools); see mcp_servers.example.json
+    mcp_config: Path = ROOT / "mcp_servers.json"
+
     extra: dict = field(default_factory=dict)
 
     @property
@@ -178,5 +181,6 @@ def load_settings(env_file: Path | None = None) -> Settings:
         tunnel_provider=e("TUNNEL_PROVIDER", "cloudflare").lower(),
         cloudflare_tunnel_name=e("CLOUDFLARE_TUNNEL_NAME", ""),
         cloudflare_tunnel_token=e("CLOUDFLARE_TUNNEL_TOKEN", ""),
+        mcp_config=Path(e("MCP_CONFIG") or ROOT / "mcp_servers.json"),
         ngrok_domain=e("NGROK_DOMAIN", ""),
     )

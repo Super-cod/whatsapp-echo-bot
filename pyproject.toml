@@ -1,0 +1,31 @@
+[project]
+name = "personal-agent"
+version = "0.1.0"
+description = "Personal WhatsApp AI agent that runs on your own PC"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "httpx",
+    "pydantic",
+    "python-dotenv",
+    "litellm",
+    "cryptography",
+    "tzdata",
+    "websockets",
+    "playwright",
+    "mcp",  # litellm 1.106 imports it without declaring it
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio"]
+local-whisper = ["faster-whisper"]
+
+[tool.setuptools]
+packages = []
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

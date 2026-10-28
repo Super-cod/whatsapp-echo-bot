@@ -1,0 +1,207 @@
+"""WhatsApp Cloud API adapter: webhook verification + signature check, parsing, sending."""
+import logging
+from datetime import timedelta
+from pathlib import Path
+
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+
+from app.channels.base import Channel, IncomingMessage
+from app.config import Settings
+from app.core.security import verify_signature
+from app.util import parse_iso, utcnow
+
+log = logging.getLogger(__name__)
+
+TEXT_LIMIT = 4096
+BUTTON_BODY_LIMIT = 1024
+WINDOW = timedelta(hours=24)
+
+
+def _digits(phone: str) -> str:
+    return "".join(ch for ch in phone if ch.isdigit())
+
+
+def parse_payload(data: dict) -> list[IncomingMessage]:
+    out = []
+    for entry in data.get("entry", []):
+        for change in entry.get("changes", []):
+            for m in change.get("value", {}).get("messages", []) or []:
+                kind = m.get("type")
+                msg = IncomingMessage(channel="whatsapp", sender=m.get("from", ""), message_id=m.get("id", ""))
+                if kind == "text":
+                    msg.text = m["text"]["body"]
+                elif kind == "interactive":
+                    reply = m["interactive"].get("button_reply") or m["interactive"].get("list_reply") or {}
+                    msg.button_id, msg.text = reply.get("id"), reply.get("title", "")
+                elif kind == "button":  # quick-reply on a template
+                    msg.button_id, msg.text = m["button"].get("payload"), m["button"].get("text", "")
+                elif kind in ("audio", "voice"):
+                    a = m.get(kind, {})
+                    msg.media = [{"type": "audio", "id": a.get("id"), "mime": a.get("mime_type", "audio/ogg")}]
+                elif kind == "image":
+                    im = m["image"]
+                    msg.media = [{"type": "image", "id": im.get("id"), "mime": im.get("mime_type", "image/jpeg"),
+                                  "caption": im.get("caption", "")}]
+                    msg.text = im.get("caption", "")
+                elif kind == "reaction":
+                    continue  # the user reacting to our message; nothing to do
+                else:
+                    msg.text = f"[The user sent a {kind} message, which I can't read yet.]"
+                msg.reply_to = (m.get("context") or {}).get("id")  # set when they swipe-replied to a message
+                out.append(msg)
+    return out
+
+
+class WhatsAppChannel(Channel):
+    name = "whatsapp"
+
+    def __init__(self, settings: Settings, http: httpx.AsyncClient | None = None):
+        self.s = settings
+        self.base = f"https://graph.facebook.com/{settings.graph_api_version}"
+        self.http = http or httpx.AsyncClient(timeout=30)
+
+    @property
+    def _auth(self):
+        return {"Authorization": f"Bearer {self.s.whatsapp_token}"}
+
+    async def _post(self, payload: dict) -> dict | None:
+        if not self.s.whatsapp_configured:
+            log.warning("WhatsApp not configured; dropping outgoing %s", payload.get("type"))
+            return None
+        url = f"{self.base}/{self.s.whatsapp_phone_number_id}/messages"
+        body = {"messaging_product": "whatsapp", **payload}
+        if "to" in payload:
+            body["recipient_type"] = "individual"
+        try:
+            r = await self.http.post(url, json=body, headers=self._auth)
+        except httpx.HTTPError as e:
+            log.error("WhatsApp send failed: %s", e)
+            return None
+        if r.is_error:
+            log.error("WhatsApp send failed (%s): %s", r.status_code, r.text[:500])
+            return None
+        return r.json()
+
+    async def send_text(self, to, text, reply_to=None):
+        text = text or "(empty)"
+        sent_id = None
+        for i in range(0, len(text), TEXT_LIMIT):
+            payload = {"to": _digits(to), "type": "text",
+                       "text": {"body": text[i:i + TEXT_LIMIT], "preview_url": False}}
+            if reply_to and reply_to.startswith("wamid.") and i == 0:
+                payload["context"] = {"message_id": reply_to}  # shows as a quoted reply
+            res = await self._post(payload)
+            sent_id = sent_id or ((res or {}).get("messages") or [{}])[0].get("id")
+        return sent_id
+
+    async def send_buttons(self, to, text, buttons):
+        if len(text) > BUTTON_BODY_LIMIT:
+            await self.send_text(to, text)
+            text = "Please choose:"
+        await self._post({"to": _digits(to), "type": "interactive", "interactive": {
+            "type": "button", "body": {"text": text},
+            "action": {"buttons": [{"type": "reply", "reply": {"id": bid[:256], "title": title[:20]}}
+                                   for bid, title in buttons[:3]]}}})
+
+    async def send_reaction(self, to, message_id, emoji):
+        if not message_id or not message_id.startswith("wamid."):
+            return
+        await self._post({"to": _digits(to), "type": "reaction",
+                          "reaction": {"message_id": message_id, "emoji": emoji}})
+
+    async def mark_read(self, to, message_id, typing=False):
+        """Blue ticks, plus WhatsApp's typing indicator. It disappears when we reply,
+        or after ~25s, so long tasks call this again to keep it showing."""
+        if not message_id or not message_id.startswith("wamid."):
+            return
+        payload = {"status": "read", "message_id": message_id}
+        if typing:
+            payload["typing_indicator"] = {"type": "text"}
+        await self._post(payload)
+
+    async def send_image(self, to, path: Path, caption=""):
+        if not self.s.whatsapp_configured:
+            return
+        path = Path(path)
+        try:
+            r = await self.http.post(
+                f"{self.base}/{self.s.whatsapp_phone_number_id}/media", headers=self._auth,
+                data={"messaging_product": "whatsapp", "type": "image/png"},
+                files={"file": (path.name, path.read_bytes(), "image/png")})
+            r.raise_for_status()
+            media_id = r.json()["id"]
+        except Exception as e:
+            log.error("Image upload failed: %s", e)
+            await self.send_text(to, f"(Couldn't attach image) {caption}")
+            return
+        await self._post({"to": _digits(to), "type": "image", "image": {"id": media_id, "caption": caption[:1024]}})
+
+    async def send_template(self, to, name: str, body_params: list[str]):
+        components = [{"type": "body", "parameters": [{"type": "text", "text": p[:1000]} for p in body_params]}] \
+            if body_params else []
+        await self._post({"to": _digits(to), "type": "template", "template": {
+            "name": name, "language": {"code": self.s.whatsapp_template_language}, "components": components}})
+
+    async def send_proactive(self, to, text, last_inbound_at):
+        """WhatsApp only delivers free-form text within 24h of the user's last message.
+        Outside that window, use the pre-approved template from WHATSAPP_REMINDER_TEMPLATE."""
+        inside = last_inbound_at and utcnow() - parse_iso(last_inbound_at) < WINDOW - timedelta(minutes=5)
+        if inside:
+            await self.send_text(to, text)
+        elif self.s.whatsapp_reminder_template:
+            await self.send_template(to, self.s.whatsapp_reminder_template, [text])
+        else:
+            log.warning("WHATSAPP_REMINDER_TEMPLATE is not set and the 24-hour window is closed for %s; "
+                        "WhatsApp will probably not deliver this message. Create a template with one "
+                        "body variable and set WHATSAPP_REMINDER_TEMPLATE in .env.", to)
+            await self.send_text(to, text)
+
+    async def download_media(self, media):
+        if not media.get("id") or not self.s.whatsapp_configured:
+            return None
+        try:
+            meta = await self.http.get(f"{self.base}/{media['id']}", headers=self._auth)
+            meta.raise_for_status()
+            info = meta.json()
+            r = await self.http.get(info["url"], headers=self._auth)
+            r.raise_for_status()
+            return r.content, info.get("mime_type") or media.get("mime", "application/octet-stream")
+        except Exception as e:
+            log.error("Media download failed: %s", e)
+            return None
+
+
+def build_router(services) -> APIRouter:
+    router = APIRouter()
+    settings = services.settings
+
+    async def verify(mode: str = Query(None, alias="hub.mode"),
+                     token: str = Query(None, alias="hub.verify_token"),
+                     challenge: str = Query(None, alias="hub.challenge")):
+        import hmac
+        if (mode == "subscribe" and token and settings.whatsapp_verify_token
+                and hmac.compare_digest(token, settings.whatsapp_verify_token)):
+            return Response(content=challenge or "", media_type="text/plain")
+        raise HTTPException(403, "Verification failed")
+
+    async def receive(request: Request):
+        body = await request.body()
+        if not verify_signature(settings.whatsapp_app_secret, body, request.headers.get("x-hub-signature-256")):
+            log.warning("Rejected webhook with a bad or missing signature")
+            raise HTTPException(403, "Invalid signature")
+        try:
+            data = await request.json()
+        except ValueError:
+            raise HTTPException(400, "Bad JSON")
+        for msg in parse_payload(data):
+            try:
+                await services.gateway.receive(msg)
+            except Exception:
+                log.exception("Gateway failed for %s", msg.message_id)
+        return {"status": "ok"}  # always 200 quickly so Meta doesn't retry
+
+    for path in ("/webhook/whatsapp", "/webhook"):  # /webhook kept for the earlier echo-bot setup
+        router.add_api_route(path, verify, methods=["GET"])
+        router.add_api_route(path, receive, methods=["POST"])
+    return router

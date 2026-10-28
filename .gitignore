@@ -6,3 +6,4 @@ data/
 backups/
 .pytest_cache/
 *.egg-info/
+mcp_servers.json

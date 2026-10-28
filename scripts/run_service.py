@@ -17,6 +17,20 @@ PY = sys.executable
 stopping = threading.Event()
 
 
+def kill_tree(proc: subprocess.Popen):
+    """Stop a process and its children (the tunnel script starts cloudflared/ngrok)."""
+    if proc.poll() is not None:
+        return
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        proc.terminate()
+    try:
+        proc.wait(15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
 def keep_running(name: str, cmd: list[str]):
     backoff = 2
     while not stopping.is_set():
@@ -26,11 +40,7 @@ def keep_running(name: str, cmd: list[str]):
         while proc.poll() is None and not stopping.is_set():
             time.sleep(1)
         if stopping.is_set():
-            proc.terminate()
-            try:
-                proc.wait(15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            kill_tree(proc)
             return
         backoff = 2 if time.time() - started > 60 else min(backoff * 2, 60)
         print(f"[service] {name} exited with {proc.returncode}; restarting in {backoff}s", flush=True)

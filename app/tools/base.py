@@ -29,6 +29,10 @@ class Tool:
         """Return False to hide the tool from the model (e.g. missing credentials)."""
         return True
 
+    def allowed_for(self, ctx: CustomerContext) -> bool:
+        """Return False to hide the tool from a particular customer (e.g. owner-only tools)."""
+        return True
+
     async def risk_for(self, ctx: CustomerContext, args: dict) -> str:
         """Risk for this specific call. Override when it depends on the arguments."""
         return self.risk

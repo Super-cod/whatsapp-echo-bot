@@ -41,14 +41,21 @@ Set these in `.env`, then restart. No code changes are needed.
 Without a model the agent still runs and answers "LLM not configured". For tools, pick a model that
 supports function calling.
 
-## 2. Start / stop
+## 2. Start / stop: one command
+
+From the project folder (on Linux/macOS use `./agent.sh` instead of `.\agent`):
 
 | What | Command |
 |---|---|
-| Dev (auto-reload) | `.venv\Scripts\python.exe scripts\run_dev.py` |
-| Production (agent + tunnel, auto-restart) | `.venv\Scripts\python.exe scripts\run_service.py` |
-| Stop | `Ctrl+C` (or stop the service, below) |
-| Health | http://localhost:8000/health |
+| Start everything (agent + tunnel + MCP servers) in the background | `.\agent bg` |
+| Start in this window (Ctrl+C stops it) | `.\agent` |
+| Stop everything | `.\agent stop` |
+| Restart (after changing code or `.env`) | `.\agent restart` |
+| Is it running? Show my links | `.\agent status` |
+
+It prints your chat, history and status links plus the public webhook URL, refuses to start a second copy,
+and restarts any part that crashes. Logs: `data/logs/service.log`. To also start at boot, see section 6.
+For development with auto-reload: `.venv\Scripts\python.exe scripts\run_dev.py`.
 
 ### Try it without WhatsApp
 - **Web chat:** open `http://localhost:8000/chat?token=<ADMIN_TOKEN>` (the token is in `.env`).
@@ -165,7 +172,22 @@ excluded, databases copied safely while running). Keep `ENCRYPTION_KEY` with you
 ignored numbers. `/chat` and `/admin/*` only answer direct local requests that carry the token, never requests
 through the tunnel.
 
-## 7. Add a new tool
+## 7. Plug in MCP servers (more tools, no code)
+
+Any [MCP](https://modelcontextprotocol.io) server can give the agent new abilities: files, GitHub, Notion, search,
+databases and more. Copy `mcp_servers.example.json` to `mcp_servers.json`, enable the servers you want, and restart.
+Each server's tools show up as `<server>__<tool>`; `/health` shows whether each server connected.
+
+- **Local servers** use `command` + `args` (`npx`, `uvx`, `docker`, …). **Remote** ones use `url` (+ `headers`).
+- `${VAR}` is filled from `.env`, so keys stay out of the config file.
+- **Safety:** tools a server marks read-only run freely; anything else asks for your Yes on WhatsApp first
+  (override with `risk` / `tool_risk`). Results are treated as untrusted content.
+- **Isolation:** one MCP server is shared by everyone, so by default only the owner gets its tools
+  (`"customers": "owner"`). Use `"all"` only for servers that don't hold personal data (e.g. web search).
+- Only add servers you trust: they run on your PC with your user's permissions. A broken server is
+  logged in `data/logs/mcp-<name>.log` and skipped; the agent keeps working.
+
+## 8. Add a new tool
 
 Create a file in `app/tools/`. It's picked up automatically on restart:
 
@@ -193,7 +215,7 @@ class Weather(Tool):
 - Override `risk_for(ctx, args)` when the risk depends on the arguments, `available(settings)` to hide the tool
   when it isn't configured, and `notice(args)` for the low-risk note.
 
-## 8. Tests
+## 9. Tests
 
 ```powershell
 .venv\Scripts\python.exe -m pytest -q

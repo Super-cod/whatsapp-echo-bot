@@ -1,0 +1,41 @@
+{
+  "_help": "Copy to mcp_servers.json and edit. Each server's tools appear to the agent as <server>__<tool>. customers: owner (default) | all | list of phones. risk: auto (read-only hints run freely, everything else asks you first) | read | low | high. tool_risk overrides single tools. ${VAR} is read from .env. Set enabled:false to switch a server off. Restart the agent after editing.",
+  "servers": {
+    "files": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/Users/YOU/AgentFiles"],
+      "customers": "owner",
+      "tool_risk": {
+        "read_file": "read", "read_text_file": "read", "read_media_file": "read", "read_multiple_files": "read",
+        "list_directory": "read", "list_directory_with_sizes": "read", "directory_tree": "read",
+        "search_files": "read", "get_file_info": "read", "list_allowed_directories": "read"
+      }
+    },
+    "fetch": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
+      "customers": "owner",
+      "risk": "read"
+    },
+    "github": {
+      "enabled": false,
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"},
+      "customers": "owner"
+    },
+    "brave_search": {
+      "enabled": false,
+      "command": "npx",
+      "args": ["-y", "@brave/brave-search-mcp-server"],
+      "env": {"BRAVE_API_KEY": "${BRAVE_API_KEY}"},
+      "customers": "all",
+      "risk": "read"
+    },
+    "tavily": {
+      "enabled": false,
+      "url": "https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY}",
+      "customers": "all",
+      "risk": "read"
+    }
+  }
+}

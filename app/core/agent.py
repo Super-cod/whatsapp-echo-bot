@@ -218,7 +218,7 @@ class Agent:
             name = call["function"]["name"]
             args = _parse_args(call["function"].get("arguments"))
             tool = tools.get(name) if tools else None
-            if tool is None or not tool.available(self.settings):
+            if tool is None or not tool.available(self.settings) or not tool.allowed_for(ctx):
                 self._append_result(state, call, f"Error: there is no tool called {name!r}.")
                 continue
 

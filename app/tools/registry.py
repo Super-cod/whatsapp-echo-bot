@@ -33,7 +33,7 @@ class ToolRegistry:
         return [t for t in self.tools.values() if t.available(self.settings)]
 
     def schemas(self, ctx=None) -> list[dict]:
-        return [t.schema() for t in self.available()]
+        return [t.schema() for t in self.available() if ctx is None or t.allowed_for(ctx)]
 
 
 def discover() -> list[Tool]:

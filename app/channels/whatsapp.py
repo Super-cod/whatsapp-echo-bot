@@ -1,5 +1,6 @@
 """WhatsApp Cloud API adapter: webhook verification + signature check, parsing, sending."""
 import logging
+import mimetypes
 from datetime import timedelta
 from pathlib import Path
 
@@ -44,6 +45,11 @@ def parse_payload(data: dict) -> list[IncomingMessage]:
                     msg.media = [{"type": "image", "id": im.get("id"), "mime": im.get("mime_type", "image/jpeg"),
                                   "caption": im.get("caption", "")}]
                     msg.text = im.get("caption", "")
+                elif kind in ("document", "video"):
+                    d = m.get(kind, {})
+                    msg.media = [{"type": kind, "id": d.get("id"), "mime": d.get("mime_type", "application/octet-stream"),
+                                  "filename": d.get("filename") or "", "caption": d.get("caption", "")}]
+                    msg.text = d.get("caption", "")
                 elif kind == "reaction":
                     continue  # the user reacting to our message; nothing to do
                 else:
@@ -120,22 +126,41 @@ class WhatsAppChannel(Channel):
             payload["typing_indicator"] = {"type": "text"}
         await self._post(payload)
 
-    async def send_image(self, to, path: Path, caption=""):
-        if not self.s.whatsapp_configured:
-            return
-        path = Path(path)
+    async def _upload(self, path: Path, mime: str) -> str | None:
         try:
             r = await self.http.post(
                 f"{self.base}/{self.s.whatsapp_phone_number_id}/media", headers=self._auth,
-                data={"messaging_product": "whatsapp", "type": "image/png"},
-                files={"file": (path.name, path.read_bytes(), "image/png")})
+                data={"messaging_product": "whatsapp", "type": mime},
+                files={"file": (path.name, path.read_bytes(), mime)})
             r.raise_for_status()
-            media_id = r.json()["id"]
+            return r.json()["id"]
         except Exception as e:
-            log.error("Image upload failed: %s", e)
+            log.error("Media upload failed for %s: %s", path.name, e)
+            return None
+
+    async def send_image(self, to, path: Path, caption=""):
+        if not self.s.whatsapp_configured:
+            return
+        media_id = await self._upload(Path(path), "image/png")
+        if not media_id:
             await self.send_text(to, f"(Couldn't attach image) {caption}")
             return
         await self._post({"to": _digits(to), "type": "image", "image": {"id": media_id, "caption": caption[:1024]}})
+
+    async def send_document(self, to, path: Path, caption="", filename=None):
+        if not self.s.whatsapp_configured:
+            return None
+        path = Path(path)
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        media_id = await self._upload(path, mime)
+        if not media_id:
+            return None
+        kind = "image" if mime.startswith("image/") else "video" if mime.startswith("video/") else "document"
+        body = {"id": media_id, "caption": caption[:1024]}
+        if kind == "document":
+            body["filename"] = filename or path.name
+        res = await self._post({"to": _digits(to), "type": kind, kind: body})
+        return ((res or {}).get("messages") or [{}])[0].get("id")
 
     async def send_template(self, to, name: str, body_params: list[str]):
         components = [{"type": "body", "parameters": [{"type": "text", "text": p[:1000]} for p in body_params]}] \

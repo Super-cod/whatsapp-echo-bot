@@ -140,3 +140,17 @@ async def test_web_search_falls_back_and_explains(monkeypatch, tmp_path):
     ctx = SimpleNamespace(services=SimpleNamespace(settings=make_settings(tmp_path, search_provider="tavily", search_api_key="k")))
     out = await ws.WebSearch().run(ctx, query="x")
     assert calls == ["tavily", "duckduckgo"] and "https://example.com" in out
+
+
+def test_nat64_addresses_are_judged_by_the_ipv4_inside():
+    """Indian ISPs (Jio/Airtel) hand out NAT64 addresses; a public site behind one must not be refused,
+    while NAT64-wrapped private addresses stay blocked."""
+    import ipaddress
+    from app.tools._web import is_public_ip
+    ok = lambda a: is_public_ip(ipaddress.ip_address(a))
+    assert ok("64:ff9b::6c9e:fb09")          # = 108.158.251.9 (indianexpress.com)
+    assert ok("108.158.251.9") and ok("2606:4700::1")
+    assert not ok("64:ff9b::c0a8:101")        # = 192.168.1.1
+    assert not ok("64:ff9b::7f00:1")          # = 127.0.0.1
+    assert not ok("::ffff:10.0.0.1") and not ok("::1") and not ok("fe80::1") and not ok("10.1.2.3")
+    assert not ok("169.254.169.254")          # cloud metadata address

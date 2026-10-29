@@ -57,6 +57,16 @@ class LocalChannel(Channel):
         data = base64.b64encode(Path(path).read_bytes()).decode()
         await self._push(to, {"type": "image", "caption": caption, "data_url": f"data:image/png;base64,{data}"})
 
+    async def send_document(self, to, path: Path, caption="", filename=None):
+        import mimetypes
+        path = Path(path)
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        data = base64.b64encode(path.read_bytes()).decode()
+        mid = "local-out-" + uuid.uuid4().hex[:12]
+        await self._push(to, {"type": "document", "message_id": mid, "filename": filename or path.name,
+                              "caption": caption, "data_url": f"data:{mime};base64,{data}"})
+        return mid
+
     def texts_to(self, to: str) -> list[str]:
         to = normalize_phone(to)
         return [e["text"] for e in self.sent if e["to"] == to and e["type"] in ("text", "buttons")]
@@ -248,12 +258,13 @@ async function connect() {
   ws.onclose = () => statusEl.textContent = 'disconnected';
   ws.onmessage = ev => {
     const e = JSON.parse(ev.data);
-    if (['text', 'buttons', 'image', 'system'].includes(e.type)) hideTyping();
+    if (['text', 'buttons', 'image', 'document', 'system'].includes(e.type)) hideTyping();
     if (e.type === 'ack') { if (pending[e.client_id]) { track(pending[e.client_id], e.message_id); ticks(bubbles[e.message_id], false); delete pending[e.client_id]; } }
     else if (e.type === 'read') { ticks(bubbles[e.message_id], true); if (e.typing) showTyping(); }
     else if (e.type === 'text') track(add('them', e.text, e.reply_to && bubbles[e.reply_to]), e.message_id);
     else if (e.type === 'system') add('sys', e.text);
     else if (e.type === 'reaction') react(e.message_id, e.emoji);
+    else if (e.type === 'document') { const b = add('them', e.caption || ''); const a = document.createElement('a'); a.href = e.data_url; a.download = e.filename; a.textContent = '📎 ' + e.filename; a.style.display = 'block'; b.appendChild(a); }
     else if (e.type === 'image') { const b = add('them', e.caption || ''); const i = document.createElement('img'); i.className = 'shot'; i.src = e.data_url; b.appendChild(i); }
     else if (e.type === 'buttons') {
       const b = add('them', e.text); const row = document.createElement('div'); row.className = 'btns';

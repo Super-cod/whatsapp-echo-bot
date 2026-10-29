@@ -163,3 +163,32 @@ def test_lookup_buttons_are_safe_but_actions_ask_first():
     assert click_is_risky(btn("Send message")) is True
     assert click_is_risky(btn("Continue")) is True  # unknown form submit: ask
     assert click_is_risky(btn("Search", form_has_password=True)) is True  # sign-in forms always ask
+
+
+def test_flight_codes():
+    from app.tools.flights import flight_code
+    assert flight_code("6E 935") == "IGO935" and flight_code("6e-935") == "IGO935"
+    assert flight_code("AI 101") == "AIC101" and flight_code("QP1326") == "AKJ1326"
+    assert flight_code("IGO935") == "IGO935" and flight_code("EK 512") == "UAE512"
+    assert flight_code("hello") is None and flight_code("") is None
+
+
+async def test_flight_status_reads_live_page_in_the_users_browser(tmp_path, browser_server):
+    page = "data:text/html," + urllib.parse.quote(
+        "<title>6E935</title><div>6E935 IndiGo</div><div>BLR Bengaluru</div><div>DEL Delhi</div>"
+        "<div>departing from GATE 3</div><div>12:15 IST (on time)</div><div>arriving at TERMINAL 3</div>"
+        "<div>13:55 IST (on time)</div><footer>Cookie settings Privacy</footer>")
+    s = await make(tmp_path, browser_server)
+    orig = s.browser.open
+
+    async def open_test(ctx, url):
+        assert url == "https://www.flightaware.com/live/flight/IGO935"
+        return await orig(ctx, page)
+    s.browser.open = open_test
+    try:
+        ctx = s.context(s.registry.by_phone(OWNER))
+        out = await s.tools.get("flight_status").run(ctx, flight="6E 935")
+        assert "GATE 3" in out and "12:15 IST (on time)" in out and "13:55 IST (on time)" in out
+        assert "Cookie settings" not in out
+    finally:
+        await s.stop()

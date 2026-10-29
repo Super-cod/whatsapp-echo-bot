@@ -43,6 +43,7 @@ class Settings:
     llm_base_url: str = ""
     llm_fallback_models: list = field(default_factory=list)  # tried in order when the main model is overloaded
     llm_vision: str = "auto"  # auto | true | false
+    llm_pdf: str = "auto"  # can the model read PDFs? auto | true | false
     embedding_model: str = ""
 
     # Agent limits
@@ -157,6 +158,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         llm_base_url=e("LLM_BASE_URL", ""),
         llm_fallback_models=[m.strip() for m in e("LLM_FALLBACK_MODELS", "").split(",") if m.strip()],
         llm_vision=e("LLM_VISION", "auto").lower(),
+        llm_pdf=e("LLM_PDF", "auto").lower(),
         embedding_model=e("EMBEDDING_MODEL", ""),
         max_steps=_int(e("MAX_STEPS"), 25),
         task_timeout_seconds=_int(e("TASK_TIMEOUT_SECONDS"), 600),

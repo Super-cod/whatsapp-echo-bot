@@ -25,9 +25,24 @@ async def assert_public_url(url: str):
     except socket.gaierror as e:
         raise BlockedURL(f"Could not resolve {p.hostname}") from e
     for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        if not is_public_ip(ipaddress.ip_address(info[4][0].split("%")[0])):
             raise BlockedURL(f"Refusing to access a local/private address: {p.hostname}")
+
+
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def is_public_ip(ip) -> bool:
+    """True for addresses on the public internet. IPv6 addresses that just wrap an IPv4 address,
+    i.e. NAT64 (64:ff9b::/96, used by many mobile/ISP networks such as Jio and Airtel) and
+    IPv4-mapped (::ffff:a.b.c.d), are judged by the IPv4 address inside them."""
+    if ip.version == 6:
+        if ip in _NAT64:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        elif ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+    return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+                or ip.is_multicast or ip.is_unspecified)
 
 
 class _TextExtractor(HTMLParser):

@@ -109,3 +109,87 @@ async def test_no_fallback_on_real_errors(monkeypatch, tmp_path):
                       llm_fallback_models=["b"], llm_vision="false")
     with pytest.raises(LLMError, match="invalid API key"):
         await LiteLLMClient(s).chat([{"role": "user", "content": "hi"}])
+
+
+async def test_busy_models_are_skipped_then_retried_then_friendly_message(monkeypatch, tmp_path):
+    import litellm
+    from app.core import llm as llm_mod
+    from app.core.llm import BUSY_MESSAGE, LLMBusy
+    monkeypatch.setattr(llm_mod, "BUSY_RETRY_SECONDS", 0)
+    tried, down = [], {"gemini/a", "gemini/b"}
+
+    async def fake_completion(model, **kw):
+        tried.append(model)
+        if model in down:
+            raise Exception("429 RESOURCE_EXHAUSTED")
+        from litellm import ModelResponse
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "pong"}}], model=model)
+
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    s = make_settings(tmp_path, llm_provider="gemini", llm_model="a", llm_api_key="k",
+                      llm_fallback_models=["b", "c"], llm_vision="false")
+    client = LiteLLMClient(s)
+    assert (await client.chat([{"role": "user", "content": "hi"}])).model == "gemini/c"
+    tried.clear()
+    await client.chat([{"role": "user", "content": "hi"}])
+    assert tried == ["gemini/c"]  # a and b just failed: don't wait on them again
+
+    down.add("gemini/c")
+    llm_mod._cooldown.clear()
+    tried.clear()
+    with pytest.raises(LLMBusy) as err:
+        await client.chat([{"role": "user", "content": "hi"}])
+    assert str(err.value) == BUSY_MESSAGE
+    assert tried == ["gemini/a", "gemini/b", "gemini/c"] * 2  # one more round after a short wait
+
+
+THINK = dict(llm_provider="gemini", llm_model="gemini-2.5-flash", llm_api_key="gemini-key", llm_vision="false",
+             thinking_model="openrouter/recursive/flint-v1.0:free", openrouter_api_key="or-key")
+
+
+async def test_thinking_model_goes_first_for_text_with_its_own_key(monkeypatch, tmp_path):
+    import litellm
+    from litellm import ModelResponse
+    seen = []
+
+    async def fake_completion(model, **kw):
+        seen.append((model, kw.get("api_key")))
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "thought"}}], model=model)
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    llm = LiteLLMClient(make_settings(tmp_path, **THINK))
+    resp = await llm.chat([{"role": "user", "content": "plan my day"}])
+    assert seen == [("openrouter/recursive/flint-v1.0:free", "or-key")] and resp.text == "thought"
+
+    seen.clear()  # a photo: straight to the main (vision) model, with the main key
+    await llm.chat([{"role": "user", "content": [{"type": "text", "text": "what's this"},
+                                                 {"type": "image_url", "image_url": {"url": "data:image/png;base64,x"}}]}])
+    assert seen == [("gemini/gemini-2.5-flash", "gemini-key")]
+
+
+async def test_thinking_model_trouble_falls_back_to_main_chain(monkeypatch, tmp_path):
+    import litellm
+    from litellm import ModelResponse
+    tried = []
+
+    async def fake_completion(model, **kw):
+        tried.append(model)
+        if model.startswith("openrouter/"):
+            raise Exception("400 No endpoints found that support tool use")  # not transient, still falls back
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "ok"}}], model=model)
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    llm = LiteLLMClient(make_settings(tmp_path, **THINK))
+    assert (await llm.chat([{"role": "user", "content": "hi"}])).model == "gemini/gemini-2.5-flash"
+    assert tried == ["openrouter/recursive/flint-v1.0:free", "gemini/gemini-2.5-flash"]
+
+
+async def test_no_thinking_model_without_its_key(monkeypatch, tmp_path):
+    import litellm
+    from litellm import ModelResponse
+    tried = []
+
+    async def fake_completion(model, **kw):
+        tried.append(model)
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "ok"}}], model=model)
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    await LiteLLMClient(make_settings(tmp_path, **{**THINK, "openrouter_api_key": ""})).chat([{"role": "user", "content": "hi"}])
+    assert tried == ["gemini/gemini-2.5-flash"]

@@ -3,11 +3,14 @@ import re
 import time
 from urllib.parse import urlparse
 
+from app.browser.live import LIVE_MINUTES, make_link
 from app.browser.manager import BrowserError, click_is_risky
 from app.core.google_auth import load_credential
 from app.tools._web import BlockedURL, assert_public_url
 from app.tools.base import Tool
 
+
+OTP_MINUTES = 10
 
 # Fields whose form only looks something up.
 LOOKUP_FIELD_RE = re.compile(r"search|pnr|booking ref|reference|confirmation (code|number)|tracking|track|"
@@ -218,3 +221,49 @@ class BrowserFillLogin(_Browser):
 
     def notice(self, args):
         return "Used a saved login in the browser"
+
+
+class BrowserShowUser(_Browser):
+    name = "browser_show_user"
+    description = ("Send the user a live link to the page open in your browser, for a step only a person should do: "
+                   "a CAPTCHA / 'verify you're human', or signing in themselves (e.g. 'Sign in with Google', or a site "
+                   "with no saved login). They tap and type on the page, then press Done and you're told to carry on. "
+                   "Put the link in your reply and stop.")
+    parameters = {"type": "object", "properties": {"reason": {
+        "type": "string", "description": "What they need to do there, e.g. 'Solve the captcha on naukri.com'"}},
+        "required": ["reason"]}
+    risk = "read"
+    external = False
+
+    async def act(self, ctx, reason):
+        if not await _mgr(ctx).current_url(ctx):
+            return "Error: no page is open. Open the page with browser_open first."
+        link = make_link(ctx.services, ctx.customer_id, reason)
+        _mgr(ctx).hold(ctx, LIVE_MINUTES * 60)
+        return (f"Send them this link (works for {LIVE_MINUTES} minutes): {link}\n"
+                "In one or two short lines, say what to do there and to press Done when finished. Then stop and wait.")
+
+
+class AskForCode(_Browser):
+    name = "ask_for_code"
+    description = ("A site sent the user a one-time code (OTP / verification code): give the number of the code box "
+                   "from browser_read. They send the code on WhatsApp, it's typed into that box for you (you never see "
+                   "it), then you're told to carry on.")
+    parameters = {"type": "object", "properties": {
+        "element_id": {"type": "integer", "description": "The code box (the first one, if it's split into boxes)"},
+        "site": {"type": "string", "description": "e.g. naukri.com"}},
+        "required": ["element_id"]}
+    risk = "read"
+    external = False
+
+    async def act(self, ctx, element_id, site=""):
+        el = _mgr(ctx).element(ctx, element_id)
+        if el is None:
+            return "Error: element not found; call browser_read again."
+        if el.get("password"):
+            return "Error: that's a password box, not a code box."
+        ctx.services.registry.update_settings(ctx.customer_id, {"otp_wait": {
+            "element_id": int(element_id), "exp": time.time() + OTP_MINUTES * 60, "site": (site or "")[:80]}})
+        _mgr(ctx).hold(ctx, OTP_MINUTES * 60)
+        return (f"Waiting for the code (for {OTP_MINUTES} minutes). Tell them in one short line to send the code "
+                f"{site or 'the site'} just sent them, then stop.")

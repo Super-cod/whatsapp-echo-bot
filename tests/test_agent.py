@@ -82,7 +82,7 @@ async def test_step_limit_stops_cleanly(tmp_path):
     s = await run_one(tmp_path, lambda m, t: call("list_reminders"), max_steps=3)
     try:
         reply = s.channels["local"].texts_to(OWNER)[-1]
-        assert "step limit (3 steps)" in reply
+        assert "taking too long" in reply and "step" not in reply.replace("steps?", "")
         assert len(s.llm.calls) == 3
         reactions = [e["emoji"] for e in s.channels["local"].sent if e["type"] == "reaction"]
         assert reactions[-1] == "❌"
@@ -93,7 +93,7 @@ async def test_step_limit_stops_cleanly(tmp_path):
 async def test_cost_limit_stops_cleanly(tmp_path):
     s = await run_one(tmp_path, lambda m, t: call("list_reminders"), max_cost_per_task=0.0025)
     try:
-        assert "cost limit" in s.channels["local"].texts_to(OWNER)[-1]
+        assert "usage limit" in s.channels["local"].texts_to(OWNER)[-1]
         assert len(s.llm.calls) == 3  # 0.001 per call; stops once 0.003 >= 0.0025
     finally:
         await s.stop()

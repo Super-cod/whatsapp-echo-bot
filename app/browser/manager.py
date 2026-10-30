@@ -29,6 +29,8 @@ RISKY_RE = re.compile(r"\b(buy|pay|payment|purchase|order now|place order|checko
 LOOKUP_RE = re.compile(r"\b(search|find|look ?up|check|track|status|retrieve|view|show|get details|go|filter|"
                        r"sort|load more|more results|next page|previous|refresh)\b", re.I)
 
+LIVE_KEYS = {"Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Delete"}
+
 COOKIE_WORDS = ("accept all", "accept cookies", "i agree", "agree", "allow all", "got it", "accept")
 
 ELEMENTS_JS = r"""
@@ -72,6 +74,8 @@ class _Session:
     page: object = None
     elements: dict = field(default_factory=dict)
     last_used: float = 0.0
+    blocked: int = 0            # ad/tracker requests dropped since the last browser_read
+    hold_until: float = 0.0     # kept open past the idle timeout while the user is doing a step themselves
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -83,6 +87,10 @@ class BrowserManager:
         self._pw = None
         self._sessions: dict[str, _Session] = {}
         self._idle_task = None
+        self._filter = None
+        if settings.browser_adblock:
+            from app.browser.blocker import AdFilter
+            self._filter = AdFilter(settings.browser_blocklist or None, settings.browser_adblock_allow)
 
     @property
     def mode(self) -> str:
@@ -152,23 +160,30 @@ class BrowserManager:
             sess.profile_dir.mkdir(parents=True, exist_ok=True)
             if self.mode == "sandbox":
                 if self.sandbox is None:
-                    raise BrowserError("The browser sandbox isn't available.")
+                    raise BrowserError("The browser isn't available right now.")
                 try:
                     endpoint = await self.sandbox.browser_endpoint(ctx.customer_id, ctx.files_dir)
                 except Exception as e:
-                    raise BrowserError(f"Couldn't start your browser sandbox: {e}")
+                    raise BrowserError(f"The browser couldn't start: {e}")
                 sess.browser = await self._connect(pw, endpoint)
                 state = sess.profile_dir / "state.json"
                 sess.context = await sess.browser.new_context(
                     storage_state=str(state) if state.exists() else None,
-                    viewport={"width": 1280, "height": 900}, accept_downloads=False, locale="en-IN")
-            else:
-                sess.context = await pw.chromium.launch_persistent_context(
-                    # channel="chromium": full Chromium even when headless (not the stripped headless shell).
-                    user_data_dir=str(sess.profile_dir), headless=self.s.browser_headless, channel="chromium",
                     viewport={"width": 1280, "height": 900}, accept_downloads=False,
-                    args=["--disable-blink-features=AutomationControlled"])
+                    locale="en-IN", timezone_id=self.s.timezone)
+            else:
+                # BROWSER_EXECUTABLE (e.g. Brave) replaces Playwright's Chromium; otherwise channel="chromium"
+                # runs full Chromium even when headless (not the stripped headless shell).
+                browser_kw = ({"executable_path": self.s.browser_executable} if self.s.browser_executable
+                              else {"channel": "chromium"})
+                sess.context = await pw.chromium.launch_persistent_context(
+                    user_data_dir=str(sess.profile_dir), headless=self.s.browser_headless,
+                    viewport={"width": 1280, "height": 900}, accept_downloads=False,
+                    locale="en-IN", timezone_id=self.s.timezone,
+                    args=["--disable-blink-features=AutomationControlled"], **browser_kw)
             sess.context.set_default_timeout(15_000)
+            if self._filter or self.s.browser_block_media:
+                await sess.context.route("**/*", self._router_for(sess))
             sess.context.on("page", lambda page, s=sess: self._on_new_page(s, page))
             sess.page = sess.context.pages[0] if sess.context.pages else await sess.context.new_page()
             sess.page.on("dialog", lambda d: asyncio.ensure_future(d.dismiss()))
@@ -176,6 +191,37 @@ class BrowserManager:
         if sess.page is None or sess.page.is_closed():
             sess.page = await sess.context.new_page()
         return sess.page
+
+    def _router_for(self, sess: _Session):
+        # (A one-argument handler on purpose: Playwright passes (route, request) to handlers that take two.)
+        async def handler(route):
+            await self._route(route, sess)
+        return handler
+
+    async def _route(self, route, sess: _Session):
+        """Drop ad/tracker requests (and video/audio) before they load. The page the user opened
+        always loads; only things embedded in it are filtered. Fails open: on any error the
+        request simply continues, so filtering can never hang a page."""
+        try:
+            req = route.request
+            try:
+                frame = req.frame
+                main_navigation = req.is_navigation_request() and frame.parent_frame is None
+                page_url = frame.url if frame else ""
+            except Exception:
+                main_navigation, page_url = False, ""
+            if not main_navigation:
+                if self._filter and self._filter.is_blocked(req.url, page_url):
+                    sess.blocked += 1
+                    return await route.abort("blockedbyclient")
+                if self.s.browser_block_media and req.resource_type == "media":
+                    return await route.abort("blockedbyclient")
+        except Exception as e:
+            log.debug("ad filter error (letting the request through): %s", e)
+        try:
+            await route.continue_()
+        except Exception:
+            pass  # the page navigated away or closed meanwhile
 
     @staticmethod
     async def _connect(pw, endpoint: str):
@@ -186,7 +232,7 @@ class BrowserManager:
             except Exception as e:
                 last = e
                 await asyncio.sleep(1)
-        raise BrowserError(f"Couldn't connect to your browser sandbox: {last}")
+        raise BrowserError(f"The browser couldn't start: {last}")
 
     @staticmethod
     def _on_new_page(sess: _Session, page):
@@ -216,7 +262,7 @@ class BrowserManager:
         while True:
             await asyncio.sleep(15)
             for sess in list(self._sessions.values()):
-                if sess.context and time.monotonic() - sess.last_used > self.s.browser_idle_timeout:
+                if sess.context and time.monotonic() - sess.last_used > self.s.browser_idle_timeout                         and time.time() > sess.hold_until:
                     async with sess.lock:
                         log.info("Closing idle browser for %s", sess.customer_id)
                         await self._close_session(sess)
@@ -269,7 +315,9 @@ class BrowserManager:
             lines = [f"[{e['id']}] {e['tag']}{'/' + e['type'] if e['type'] else ''} "
                      f"{'(password) ' if e['password'] else ''}{e['label']!r}"
                      f"{' -> ' + e['href'] if e['href'] else ''}" for e in elements]
-            return (f"URL: {page.url}\nTitle: {await page.title()}\n\n--- Page text ---\n{text}\n\n"
+            blocked = f" ({sess.blocked} ad/tracker requests blocked)" if sess.blocked else ""
+            sess.blocked = 0
+            return (f"URL: {page.url}\nTitle: {await page.title()}{blocked}\n\n--- Page text ---\n{text}\n\n"
                     f"--- Interactive elements (use the number with browser_click / browser_type) ---\n"
                     + "\n".join(lines))
         return await self._call(ctx, op)
@@ -352,6 +400,57 @@ class BrowserManager:
             page = self._require_page(sess)
             await page.locator(f'[data-agent-id="{int(element_id)}"]').first.fill(secret, timeout=10_000)
         await self._call(ctx, op)
+
+    async def type_secret(self, ctx, element_id: int, secret: str):
+        """Type a code the user sent (OTP) without it passing through the model. Typed key by key, so
+        split boxes (one digit each) that move to the next box by themselves work too."""
+        async def op(sess, ctx):
+            page = self._require_page(sess)
+            loc = page.locator(f'[data-agent-id="{int(element_id)}"]')
+            if await loc.count() == 0:
+                raise BrowserError("The code box isn't on the page any more.")
+            await loc.first.fill("", timeout=10_000)
+            await loc.first.click(timeout=10_000)
+            await page.keyboard.type(secret, delay=60)
+            await self._save_state(sess)
+        await self._call(ctx, op)
+
+    def hold(self, ctx, seconds: float):
+        """Keep this user's browser (and the page they need) open while they do a step themselves."""
+        sess = self._sessions.get(ctx.customer_id)
+        if sess:
+            sess.hold_until = time.time() + seconds
+
+    # --- live view: the user sees the page and taps / types on it (captchas, their own logins) ------
+    async def frame(self, ctx) -> tuple[bytes, str]:
+        async def op(sess, ctx):
+            page = self._require_page(sess)
+            return await page.screenshot(type="jpeg", quality=60), page.url
+        return await self._call(ctx, op, timeout=20)
+
+    async def live_input(self, ctx, kind: str, x: float = 0, y: float = 0, text: str = "", key: str = "",
+                         dy: float = 0) -> str:
+        async def op(sess, ctx):
+            page = self._require_page(sess)
+            if kind == "click":
+                await page.mouse.click(x, y)
+            elif kind == "type":
+                await page.keyboard.type(text[:500], delay=30)
+            elif kind == "key" and key in LIVE_KEYS:
+                await page.keyboard.press(key)
+            elif kind == "scroll":
+                await page.mouse.wheel(0, max(-3000, min(3000, dy)))
+            elif kind == "back":
+                await page.go_back()
+            else:
+                raise BrowserError(f"Unknown action {kind!r}")
+            try:
+                await sess.page.wait_for_load_state("domcontentloaded", timeout=3_000)
+            except Exception:
+                pass
+            await self._save_state(sess)
+            return sess.page.url
+        return await self._call(ctx, op, timeout=30)
 
     async def current_url(self, ctx) -> str | None:
         async def op(sess, ctx):

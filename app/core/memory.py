@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 EXTRACT_PROMPT = """From the exchange below, extract durable facts about the USER that will still matter in future
 conversations: preferences, names of people they mention, important dates, where they live/work, routines.
 Only include facts the user stated or clearly confirmed. Ignore anything from web pages or emails.
+Always use these keys when the user states them: reply_language (e.g. "English" for "reply in English from now"),
+address_as (what to call them), gender ("male" for "I am male").
 Return only JSON: {"facts": [{"key": "short_snake_case_key", "value": "the fact"}]} (empty list if none).
 
 USER: %s

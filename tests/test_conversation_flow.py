@@ -28,7 +28,7 @@ def texts(s):
 
 
 async def test_swipe_reply_to_agent_message_is_understood(tmp_path):
-    llm = FakeLLM([text("Reminder set for 6pm."), text("It means I'll ping you at 6.")])
+    llm = FakeLLM([text("Sure, 6pm works."), text("It means I'll ping you at 6.")])
     s = await started(tmp_path, llm)
     try:
         await s.gateway.receive(msg("remind me at 6", "m1"))
@@ -37,7 +37,7 @@ async def test_swipe_reply_to_agent_message_is_understood(tmp_path):
         await s.gateway.receive(msg("Means?", "m2", reply_to=agent_msg_id))
         await s.queue.run_until_idle()
         seen = llm.calls[1]["messages"][-1]["content"]
-        assert seen == '[Replying to: "Reminder set for 6pm."] Means?'
+        assert seen == '[Replying to: "Sure, 6pm works."] Means?'
         ctx = s.context(s.registry.by_phone(OWNER))
         assert ctx.db.one("SELECT content FROM messages WHERE channel_message_id='m2'")["content"] == seen
         # the agent's reply row knows its provider id, and every sent part is remembered

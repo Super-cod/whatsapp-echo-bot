@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.core.agent import Agent, Outbox, Outcome
-from app.core.llm import NOT_CONFIGURED_MESSAGE, LLMError, LLMNotConfigured
+from app.core.llm import NOT_CONFIGURED_MESSAGE, LLMBusy, LLMError, LLMNotConfigured
 from app.core.tasks_util import spawn
 from app.logging_setup import customer_logger
 from app.util import now_iso
@@ -37,6 +37,7 @@ def _supports_pdf(llm) -> bool:
 
 
 ACK_TEXT = "Give me a minute, I'm on it."
+FAILED_TEXT = "Sorry, something went wrong on my side and I couldn't finish that. Send it again in a minute."
 TYPING_REFRESH_SECONDS = 20
 SPLIT_RE = re.compile(r"\n\s*-{3,}\s*\n")  # the model separates multi-message replies with a '---' line
 MAX_PARTS = 3
@@ -74,7 +75,9 @@ class Runtime:
             outcome = Outcome("failed", NOT_CONFIGURED_MESSAGE)
             self._store_reply(ctx, outcome.text)
         except LLMError as e:
-            outcome = Outcome("failed", f"⚠️ The AI model returned an error, so I stopped: {e}"[:900])
+            log.warning("LLM error for %s: %s", customer.id, e)
+            text = str(e) if isinstance(e, LLMBusy) else FAILED_TEXT
+            outcome = Outcome("failed", text)
             if p.get("task_id"):
                 _, state = self.agent.load(ctx, p["task_id"])
                 self.agent.save(ctx, p["task_id"], state, status="failed", result=outcome.text)

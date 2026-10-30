@@ -58,9 +58,9 @@ async def test_bad_reaction_is_refused(tmp_path):
 
 
 async def test_multi_message_reply(tmp_path):
-    s = await run(tmp_path, [text("Done, reminder set for 6pm.\n---\nAlso, it might rain later ☔")])
+    s = await run(tmp_path, [text("Sure, 6pm works.\n---\nAlso, it might rain later ☔")])
     try:
-        assert [e["text"] for e in events(s, "text")] == ["Done, reminder set for 6pm.", "Also, it might rain later ☔"]
+        assert [e["text"] for e in events(s, "text")] == ["Sure, 6pm works.", "Also, it might rain later ☔"]
         # a 'typing…' moment before the second message
         assert len([e for e in events(s, "read") if e["typing"]]) >= 2
     finally:
@@ -86,6 +86,8 @@ async def test_no_robotic_notices_by_default(tmp_path):
 
 
 def test_prompt_has_personality_and_research_rules():
-    assert "Mirror the user" in SYSTEM_RULES and "How can I assist you today" in SYSTEM_RULES
+    assert "saved reply_language" in SYSTEM_RULES and "How can I assist" in SYSTEM_RULES
+    assert "Never tease or mock" in SYSTEM_RULES and "no bolega/bolegi" in SYSTEM_RULES
     assert "web_fetch" in SYSTEM_RULES and "Sources:" in SYSTEM_RULES
-    assert "-> 👀" in SYSTEM_RULES and "-> 👍" in SYSTEM_RULES and "FIRST step" in SYSTEM_RULES
+    assert "👀 (you're searching" in SYSTEM_RULES and "👍 (you're doing it)" in SYSTEM_RULES and "First step" in SYSTEM_RULES
+    assert "Most messages get none" in SYSTEM_RULES and "[They reacted X to this]" in SYSTEM_RULES

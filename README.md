@@ -2,7 +2,7 @@
 
 A personal assistant you message on WhatsApp. It runs on your own PC, works with any LLM provider,
 remembers you, and can do real tasks: reminders, web search, reading web pages, driving its own
-browser, Gmail and Google Calendar. Risky actions wait for your **Yes** on WhatsApp.
+browser, and each user's own Gmail, Calendar, Tasks and Drive. Risky actions wait for your **Yes** on WhatsApp.
 
 Every customer (phone number) gets an isolated database, files folder and browser profile under
 `data/customers/<id>/`.
@@ -126,18 +126,31 @@ Blocked numbers get no reply and can't sign up again.
 - Voice notes: set `TRANSCRIBE_PROVIDER=openai` (Whisper API, uses `TRANSCRIBE_API_KEY` or `LLM_API_KEY`), or
   `local` after `pip install faster-whisper`.
 
-## 4. Google (Gmail + Calendar), optional
+## 4. Google (Gmail, Calendar, Tasks, Drive), optional
 
-1. In Google Cloud Console, create a project, enable the **Gmail API** and **Google Calendar API**, and configure
-   the OAuth consent screen (add yourself as a test user).
-2. Create an OAuth client of type **Web application** with this redirect URI:
-   `http://localhost:8000/connect/google/callback`
-3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` and restart.
-4. On the agent PC, open `http://localhost:8000/connect/google?token=<ADMIN_TOKEN>`, pick the customer, and sign in.
+Every user connects **their own** Google account, like "Continue with Google" on a website. They ask the bot
+for something like "check my email"; it sends a one-time link (30 minutes, single use). They tick what to share
+(Gmail, Calendar, Tasks, Drive), sign in with Google and get a WhatsApp confirmation. Nobody types a password into
+the bot. "Disconnect Google" revokes access and deletes the tokens.
 
-Tokens are stored encrypted in that customer's database. Gmail/Calendar tools are hidden from the model until step 3.
-Risk levels: search/read/list run freely; drafts and calendar create/update run with a notice; **sending email,
-deleting events, and inviting attendees need your Yes**.
+One-time setup by the admin:
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Gmail API**,
+   **Google Calendar API**, **Google Tasks API** and **Google Drive API**.
+2. **OAuth consent screen**: user type *External*, app name, your email. Add the scopes `gmail.readonly`,
+   `gmail.compose`, `gmail.send`, `calendar.events`, `tasks` and `drive.readonly`.
+   - *Testing* status: only Gmail addresses you add as **test users** can connect, and Google expires their access
+     after 7 days.
+   - *Publish app* (In production, unverified): up to 100 users, no expiry. Users see a "Google hasn't verified
+     this app" screen and tap *Advanced → Go to (app)*.
+3. **Credentials → Create OAuth client ID → Web application**, with authorized redirect URIs
+   `https://<your public URL>/connect/google/callback` and `http://localhost:8000/connect/google/callback`.
+4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then `.\agent restart`.
+
+Tokens are stored encrypted in that user's own database. A user only sees the Google tools for what they shared.
+Google Keep has no API for personal accounts, so notes and to-dos go to Google Tasks.
+Risk levels: search/read/list run freely; drafts, tasks and calendar create/update run with a notice; **sending
+email, deleting events and inviting attendees need the user's Yes**. To connect someone from the PC instead, open
+`http://localhost:8000/connect/google?token=<ADMIN_TOKEN>`.
 
 ## 5. Every user's own browser
 

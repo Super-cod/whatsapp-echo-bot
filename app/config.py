@@ -33,6 +33,8 @@ class Settings:
     timezone: str = "Asia/Kolkata"
     owner_phone: str = ""
     owner_name: str = "Owner"
+    app_name: str = "Supercod Assistant"  # shown on the public home/privacy pages
+    contact_email: str = ""  # shown on the public pages (Google requires a contact)
     admin_token: str = ""
     encryption_key: str = ""
 
@@ -44,6 +46,10 @@ class Settings:
     llm_fallback_models: list = field(default_factory=list)  # tried in order when the main model is overloaded
     llm_vision: str = "auto"  # auto | true | false
     llm_pdf: str = "auto"  # can the model read PDFs? auto | true | false
+    # Tried first for text-only turns (e.g. a free OpenRouter reasoning model); the main chain above handles
+    # images/PDFs and takes over whenever the thinking model is busy or fails.
+    thinking_model: str = ""
+    openrouter_api_key: str = ""
     embedding_model: str = ""
 
     # Agent limits
@@ -51,8 +57,11 @@ class Settings:
     task_timeout_seconds: int = 600
     max_cost_per_task: float = 0.0  # 0 = unlimited
     max_cost_per_day: float = 0.0
-    ack_after_seconds: float = 30.0  # the typing indicator covers shorter waits
+    ack_after_seconds: float = 12.0  # the typing indicator and 👀 cover shorter waits
     reactions: str = "off"  # automatic reactions: off | errors (❌ only) | all (👀 ✅ ❌)
+    single_instance: bool = True  # refuse to start if another copy holds data/agent.lock
+    work_reactions: bool = True  # 👀 when the agent searches, 👍 when it does something
+    reaction_every: int = 4  # the model may react to at most one in this many user messages
     action_notices: bool = False  # append "ℹ️ Did X" lines after low-risk actions (the model says it anyway)
     worker_count: int = 4
     history_messages: int = 40
@@ -95,6 +104,11 @@ class Settings:
     browser_mode: str = "sandbox"  # sandbox = each user's browser runs in their own container | host = on this PC
     browser_customers: str = "all"  # who may use the browser: none | owner | all
     browser_headless: bool = True
+    browser_adblock: bool = True  # drop requests to ad/tracker domains (cleaner pages for the model)
+    browser_block_media: bool = True  # skip video/audio downloads
+    browser_blocklist: str = ""  # optional extra hosts file (e.g. StevenBlack) on top of the built-in list
+    browser_adblock_allow: list = field(default_factory=list)  # sites that break with blocking
+    browser_executable: str = ""  # host mode only: e.g. Brave's brave.exe instead of Playwright's Chromium
     browser_idle_timeout: int = 300
 
     # Tunnel
@@ -133,7 +147,7 @@ class Settings:
         return bool(self.google_client_id and self.google_client_secret)
 
     def secret_values(self) -> list[str]:
-        vals = [self.llm_api_key, self.whatsapp_token, self.whatsapp_app_secret,
+        vals = [self.llm_api_key, self.openrouter_api_key, self.whatsapp_token, self.whatsapp_app_secret,
                 self.whatsapp_verify_token, self.admin_token, self.encryption_key,
                 self.google_client_secret, self.search_api_key, self.transcribe_api_key,
                 self.cloudflare_tunnel_token]
@@ -150,6 +164,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         timezone=e("TIMEZONE", "Asia/Kolkata"),
         owner_phone=e("OWNER_PHONE", ""),
         owner_name=e("OWNER_NAME", "Owner"),
+        app_name=e("APP_NAME", "Supercod Assistant"),
+        contact_email=e("CONTACT_EMAIL", ""),
         admin_token=e("ADMIN_TOKEN", ""),
         encryption_key=e("ENCRYPTION_KEY", ""),
         llm_provider=e("LLM_PROVIDER", "").strip().lower(),
@@ -159,13 +175,17 @@ def load_settings(env_file: Path | None = None) -> Settings:
         llm_fallback_models=[m.strip() for m in e("LLM_FALLBACK_MODELS", "").split(",") if m.strip()],
         llm_vision=e("LLM_VISION", "auto").lower(),
         llm_pdf=e("LLM_PDF", "auto").lower(),
+        thinking_model=e("THINKING_MODEL", "").strip(),
+        openrouter_api_key=e("OPENROUTER_API_KEY", ""),
         embedding_model=e("EMBEDDING_MODEL", ""),
         max_steps=_int(e("MAX_STEPS"), 25),
         task_timeout_seconds=_int(e("TASK_TIMEOUT_SECONDS"), 600),
         max_cost_per_task=_float(e("MAX_COST_PER_TASK"), 0.0),
         max_cost_per_day=_float(e("MAX_COST_PER_DAY"), 0.0),
-        ack_after_seconds=_float(e("ACK_AFTER_SECONDS"), 30.0),
+        ack_after_seconds=_float(e("ACK_AFTER_SECONDS"), 12.0),
         reactions=e("REACTIONS", "off").strip().lower(),
+        reaction_every=_int(e("REACTION_EVERY"), 4),
+        work_reactions=_bool(e("WORK_REACTIONS"), True),
         action_notices=_bool(e("ACTION_NOTICES"), False),
         worker_count=_int(e("WORKER_COUNT"), 4),
         history_messages=_int(e("HISTORY_MESSAGES"), 40),
@@ -195,6 +215,11 @@ def load_settings(env_file: Path | None = None) -> Settings:
         browser_mode=e("BROWSER_MODE", "sandbox").strip().lower(),
         browser_customers=e("BROWSER_CUSTOMERS", "all").strip().lower(),
         browser_headless=_bool(e("BROWSER_HEADLESS"), True),
+        browser_adblock=_bool(e("BROWSER_ADBLOCK"), True),
+        browser_block_media=_bool(e("BROWSER_BLOCK_MEDIA"), True),
+        browser_blocklist=e("BROWSER_BLOCKLIST", ""),
+        browser_adblock_allow=[x.strip() for x in e("BROWSER_ADBLOCK_ALLOW", "").split(",") if x.strip()],
+        browser_executable=e("BROWSER_EXECUTABLE", ""),
         browser_idle_timeout=_int(e("BROWSER_IDLE_TIMEOUT"), 300),
         tunnel_provider=e("TUNNEL_PROVIDER", "cloudflare").lower(),
         cloudflare_tunnel_name=e("CLOUDFLARE_TUNNEL_NAME", ""),

@@ -178,3 +178,15 @@ async def test_buttons_payload(tmp_path):
     await ch.send_buttons(OWNER, "Approve?", [("appr:1:yes", "Yes"), ("appr:1:no", "No")])
     btns = graph.sent[0]["interactive"]["action"]["buttons"]
     assert [b["reply"]["id"] for b in btns] == ["appr:1:yes", "appr:1:no"]
+
+
+def test_failed_delivery_reports_are_logged(caplog):
+    from app.channels.whatsapp import log_statuses
+    data = {"entry": [{"changes": [{"value": {"statuses": [
+        {"id": "wamid.X", "status": "failed", "recipient_id": "913333333333",
+         "errors": [{"code": 131047, "title": "Re-engagement message",
+                     "error_data": {"details": "Message failed to send because more than 24 hours have passed"}}]},
+        {"id": "wamid.Y", "status": "read", "recipient_id": "911111111111"}]}}]}]}
+    out = log_statuses(data)
+    assert [o["status"] for o in out] == ["failed", "read"]
+    assert "could NOT deliver wamid.X to 913333333333: 131047 Re-engagement message" in caplog.text

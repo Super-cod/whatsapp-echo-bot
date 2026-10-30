@@ -1,6 +1,8 @@
 """receive -> dedupe -> resolve customer -> react 👀 -> store -> enqueue. Must be fast."""
 import json
 import logging
+import re
+import time
 
 from app.channels.base import IncomingMessage
 from app.core.tasks_util import spawn
@@ -23,6 +25,11 @@ class Gateway:
             return "duplicate"
 
         customer = s.registry.by_phone(msg.sender)
+        if msg.reaction is not None:
+            # A reaction isn't something to answer; just remember it so the next reply knows.
+            if customer is not None:
+                self._store_reaction(s.store.get_db(customer.id), msg.reply_to, msg.reaction)
+            return "reaction"
         if customer is None:
             # New number: sign them up (or ignore, if registration is closed / they're blocked).
             return await s.onboarding.handle(msg)
@@ -33,6 +40,13 @@ class Gateway:
         spawn(channel.mark_read(customer.phone_e164, msg.message_id, typing=True), "mark-read")
         if s.settings.reactions == "all":
             spawn(channel.send_reaction(customer.phone_e164, msg.message_id, "👀"), "react-eyes")
+
+        code = self._waiting_code(customer, msg)
+        if code:
+            # An OTP the agent asked for: type it straight into the site. It never reaches the model,
+            # the chat history or the logs.
+            spawn(self._type_code(customer, msg, code), "type-code")
+            return "code"
 
         db = s.store.get_db(customer.id)
         text = msg.text
@@ -47,6 +61,11 @@ class Gateway:
             "INSERT INTO messages (role, content, media_json, channel_message_id, created_at) VALUES ('user', ?, ?, ?, ?)",
             (content, json.dumps(msg.media) if msg.media else None, msg.message_id, now_iso()))
 
+        local = s.channels.get("local")
+        if local is not None and msg.channel != "local":
+            spawn(local.show(customer.phone_e164, {"type": "incoming", "text": content, "message_id": msg.message_id}),
+                  "show-incoming")
+
         payload = {"channel": msg.channel, "message_id": msg.message_id, "text": text,
                    "button_id": msg.button_id, "media": msg.media, "db_id": db_id}
         kind = "message"
@@ -56,6 +75,52 @@ class Gateway:
             payload.update(decision)
         s.queue.enqueue(customer.id, kind, payload)
         return "queued"
+
+    def continue_after(self, customer, note: str, channel: str | None = None, message_id: str | None = None):
+        """Pick the work back up after the user did a step themselves (solved a CAPTCHA, sent a code)."""
+        db = self.s.store.get_db(customer.id)
+        db_id = db.insert(
+            "INSERT INTO messages (role, content, channel_message_id, created_at) VALUES ('user', ?, ?, ?)",
+            (note, message_id, now_iso()))
+        self.s.queue.enqueue(customer.id, "message", {
+            "channel": channel or self.s.channel_for(customer).name, "message_id": message_id, "text": note,
+            "button_id": None, "media": None, "db_id": db_id})
+
+    @staticmethod
+    def _waiting_code(customer, msg: IncomingMessage) -> str | None:
+        wait = customer.settings.get("otp_wait") or {}
+        if not wait or wait.get("exp", 0) < time.time() or msg.media or not msg.text:
+            return None
+        if not re.fullmatch(r"\s*\d[\d\s-]{2,12}\d\s*", msg.text):
+            return None
+        digits = re.sub(r"\D", "", msg.text)
+        return digits if 4 <= len(digits) <= 8 else None
+
+    async def _type_code(self, customer, msg: IncomingMessage, code: str):
+        wait = customer.settings.get("otp_wait") or {}
+        self.s.registry.update_settings(customer.id, {"otp_wait": None})
+        site = wait.get("site") or "the site"
+        try:
+            await self.s.browser.type_secret(self.s.context(customer), wait["element_id"], code)
+            note = (f"[Sent the code from {site} (hidden). It's been typed into the code box for you. "
+                    "Read the page and carry on.]")
+        except Exception as e:
+            log.info("Couldn't type the code for %s: %s", customer.id, type(e).__name__)
+            note = (f"[Sent the code from {site} (hidden), but it couldn't be typed in: {str(e)[:150]}. "
+                    "Read the page; if the code box is still there, use ask_for_code again.]")
+        self.continue_after(customer, note, msg.channel, msg.message_id)
+
+    @staticmethod
+    def _store_reaction(db, target: str | None, emoji: str):
+        if not target:
+            return
+        row = db.one("SELECT message_row FROM sent_messages WHERE provider_id = ?", (target,))
+        row_id = row["message_row"] if row and row["message_row"] else None
+        if row_id is None:
+            row = db.one("SELECT id FROM messages WHERE channel_message_id = ?", (target,))
+            row_id = row["id"] if row else None
+        if row_id is not None:
+            db.execute("UPDATE messages SET reaction = ? WHERE id = ? AND role = 'assistant'", (emoji or None, row_id))
 
     @staticmethod
     def _quoted_text(db, reply_to: str | None, limit: int = 300) -> str | None:

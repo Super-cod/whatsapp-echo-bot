@@ -77,7 +77,7 @@ _PATTERNS = [
     re.compile(r"\bEAA[A-Za-z0-9]{20,}"),           # Meta tokens
     re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}"),         # OpenAI/Anthropic-style keys
     re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"),        # Google API keys
-    re.compile(r"([?&](?:token|key|access_token|api_key)=)[^&\s]+", re.IGNORECASE),
+    re.compile(r"([?&](?:token|key|access_token|api_key|link|code|state)=)[^&\s]+", re.IGNORECASE),
 ]
 
 

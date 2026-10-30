@@ -3,7 +3,9 @@
 Messages and tools use the OpenAI chat format everywhere in this app; LiteLLM
 translates that to Anthropic, Gemini, Ollama, LM Studio, OpenRouter, etc.
 """
+import asyncio
 import json
+import time
 import logging
 from dataclasses import dataclass, field
 
@@ -31,6 +33,17 @@ class LLMNotConfigured(RuntimeError):
 
 class LLMError(RuntimeError):
     pass
+
+
+class LLMBusy(LLMError):
+    """Every model was rate-limited, overloaded or timing out: a provider problem, not a bad request."""
+
+
+BUSY_MESSAGE = ("Sorry, my AI provider is overloaded right now, so I couldn't finish that. "
+                "Send it again in a minute or two.")
+BUSY_RETRY_SECONDS = 8
+COOLDOWN_SECONDS = 90  # skip a model that just failed with 429/503/timeout, so the next try is fast
+_cooldown: dict[str, float] = {}
 
 
 @dataclass
@@ -101,7 +114,15 @@ class LiteLLMClient(LLMClient):
         else:
             self.supports_vision = vision in ("true", "1", "yes")
 
-    def _auth(self) -> dict:
+    def _thinking(self) -> str | None:
+        m = self.s.thinking_model
+        if not m or (m.startswith("openrouter/") and not self.s.openrouter_api_key):
+            return None
+        return m
+
+    def _auth(self, model: str | None = None) -> dict:
+        if model and model.startswith("openrouter/") and not self.s.llm_provider == "openrouter":
+            return {"api_key": self.s.openrouter_api_key}  # its own key: never send the main one there
         kw = {}
         if self.s.llm_api_key:
             kw["api_key"] = self.s.llm_api_key
@@ -112,14 +133,34 @@ class LiteLLMClient(LLMClient):
         return kw
 
     async def chat(self, messages, tools=None):
+        """Like _chat_once, but when every model is briefly busy (429/503, not slow timeouts),
+        wait a few seconds and go through them once more before giving up."""
+        try:
+            return await self._chat_once(messages, tools)
+        except LLMBusy as e:
+            if "timeout" in f"{type(e.__cause__).__name__} {e.__cause__}".lower():
+                raise
+            log.warning("All models busy; retrying in %ss", BUSY_RETRY_SECONDS)
+            await asyncio.sleep(BUSY_RETRY_SECONDS)
+            _cooldown.clear()
+            return await self._chat_once(messages, tools)
+
+    async def _chat_once(self, messages, tools=None):
         """Try the main model, then each LLM_FALLBACK_MODELS entry, moving on only when the
         provider is overloaded / rate-limited / timing out (not for real request errors)."""
         import litellm
         models = [self.model_name] + [model_string(self.s.llm_provider, m) for m in self.s.llm_fallback_models]
+        thinking = self._thinking()
+        if thinking and not _has_media(messages):
+            models.insert(0, thinking)  # text-only turn: the thinking model goes first
+        now = time.monotonic()
+        # Models that failed a moment ago go last, so we don't wait on them again.
+        models = [m for m in models if _cooldown.get(m, 0) <= now] + [m for m in models if _cooldown.get(m, 0) > now]
         last_error = None
         for i, model in enumerate(models):
-            kwargs = dict(model=model, messages=messages, timeout=60, num_retries=1,
-                          drop_params=True, **self._auth())
+            quick = model == thinking  # don't make them wait long before Gemini takes over
+            kwargs = dict(model=model, messages=messages, timeout=35 if quick else 60, num_retries=0 if quick else 1,
+                          drop_params=True, **self._auth(model))
             if tools:
                 kwargs["tools"] = tools
             try:
@@ -127,9 +168,19 @@ class LiteLLMClient(LLMClient):
                 break
             except Exception as e:
                 last_error = e
-                if i + 1 < len(models) and _is_transient(e):
-                    log.warning("Model %s unavailable (%s); trying %s", model, type(e).__name__, models[i + 1])
+                if model == thinking and i + 1 < len(models):
+                    # Any trouble with the thinking model (busy, bad key, unsupported request): use the main chain.
+                    _cooldown[model] = time.monotonic() + COOLDOWN_SECONDS
+                    log.warning("Thinking model %s failed (%s: %s); using %s", model, type(e).__name__,
+                                str(e)[:120], models[i + 1])
                     continue
+                if _is_transient(e):
+                    _cooldown[model] = time.monotonic() + COOLDOWN_SECONDS
+                    if i + 1 < len(models):
+                        log.warning("Model %s unavailable (%s); trying %s", model, type(e).__name__, models[i + 1])
+                        continue
+                    log.error("All models unavailable; last: %s: %s", type(e).__name__, str(e)[:300])
+                    raise LLMBusy(BUSY_MESSAGE) from e
                 raise LLMError(f"{type(e).__name__}: {str(e)[:300]}") from e
         else:  # pragma: no cover - loop always breaks or raises
             raise LLMError(str(last_error))
@@ -177,6 +228,13 @@ class LiteLLMClient(LLMClient):
 
 _TRANSIENT = ("503", "529", "429", "overloaded", "high demand", "unavailable", "rate limit",
               "ratelimit", "timeout", "timed out", "resource_exhausted", "try again later")
+
+
+def _has_media(messages: list[dict]) -> bool:
+    """Images or files in the conversation need a model that can see them."""
+    return any(isinstance(m.get("content"), list) and any(p.get("type") in ("image_url", "file")
+                                                          for p in m["content"] if isinstance(p, dict))
+               for m in messages)
 
 
 def _is_transient(e: Exception) -> bool:

@@ -212,6 +212,13 @@ class MCPManager:
         self._configs = config
         self._ensure_loop()
         await asyncio.gather(*(self._start_one(name, cfg, registry) for name, cfg in config.items()))
+        # Stop the shared discovery sandbox only once every server is done with it (stopping it
+        # when the first finished killed the others still starting there).
+        if self.sandbox and any(cfg.get("sandbox") for cfg in config.values()):
+            try:
+                await self.sandbox.stop("discovery")
+            except Exception:
+                pass
 
     async def _start_one(self, name, cfg, registry):
         self.status[name] = "starting"
@@ -240,10 +247,6 @@ class MCPManager:
             return
         if sandboxed:
             await self._on_thread(self._close(key), timeout=30)
-            try:
-                await self.sandbox.stop("discovery")
-            except Exception:
-                pass
         added = 0
         for t in tools:
             tool = McpTool(self, name, cfg, t)
@@ -322,6 +325,8 @@ class MCPManager:
                     ready.set_result(tools)
                     await self._stops[key].wait()
         except Exception as e:
+            while isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
+                e = e.exceptions[0]  # the SDK's TaskGroup hides the real error
             if not ready.done():
                 ready.set_exception(e)
             else:

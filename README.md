@@ -16,11 +16,17 @@ You need Python 3.11+. Commands are shown for Windows (PowerShell); on Linux/mac
 
 ```powershell
 python -m venv .venv
+# CPU-only torch first (for the local reaction picker; the default CUDA build is several GB)
+.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv\Scripts\python.exe -m pip install -e ".[dev]"
 .venv\Scripts\python.exe -m playwright install chromium
 copy .env.example .env          # then edit .env: at least OWNER_PHONE (+countrycode...)
 .venv\Scripts\python.exe scripts\setup.py
 ```
+
+Feeling reactions (😂 🙏 🎉 …) are picked by a small local model
+(`intfloat/multilingual-e5-small`, downloaded once, about 470 MB; English, Hindi and Hinglish) with no AI requests. Turn them off
+with `FEELING_REACTIONS=false`; tune them with `python scripts/tune_reactions.py`.
 
 `setup.py` generates `ENCRYPTION_KEY`, `ADMIN_TOKEN` and `WHATSAPP_VERIFY_TOKEN` if they're missing,
 and creates your customer from `OWNER_PHONE`. **Back up `ENCRYPTION_KEY`**: without it, stored logins
@@ -148,6 +154,14 @@ One-time setup by the admin:
 
 Tokens are stored encrypted in that user's own database. A user only sees the Google tools for what they shared.
 Google Keep has no API for personal accounts, so notes and to-dos go to Google Tasks.
+
+**Email alerts**: tell the bot "tell me when placement or important mail comes". It checks the user's Gmail
+every `EMAIL_WATCH_MINUTES` (default 10) and messages them about placement/job mail and important mail with a
+task or deadline (never promos, OTPs or spam), offering a reminder before the deadline. Add your own rules
+("also tell me about mails from my HOD"), say "check my mail" (or "any mail about my refund?") for an instant
+check, or "stop email alerts". Each new mail is first checked by a cheap filter model; only matches reach the
+main AI. Set `EMAIL_SORT_MODEL=ollama/<model>` to run that filter free on this PC; pick the model with
+`.venv\Scripts\python.exe scripts\bench_email_sort.py`.
 Risk levels: search/read/list run freely; drafts, tasks and calendar create/update run with a notice; **sending
 email, deleting events and inviting attendees need the user's Yes**. To connect someone from the PC instead, open
 `http://localhost:8000/connect/google?token=<ADMIN_TOKEN>`.
@@ -163,7 +177,9 @@ email, deleting events and inviting attendees need the user's Yes**. To connect 
   the user a screenshot with the button outlined in red, plus Yes/No buttons.
 - **Log in to a site once by hand** for a user (2FA works); their sandboxed browser reuses the session:
   `.venv\Scripts\python.exe scripts\browser_login.py +91XXXXXXXXXX https://www.amazon.in`
-- **Or store a login** that the agent fills in without the model ever seeing the password:
+- **Or keep it in their vault**: say "save my Amazon password" on WhatsApp and the bot sends a one-time link
+  to a private page where the user types the login (or details like an address). It's stored encrypted and
+  typed into sites for them; the model never sees it. From the PC:
   `.venv\Scripts\python.exe scripts\save_login.py +91XXXXXXXXXX amazon.in`
 - `BROWSER_MODE=host` runs the browser on this PC instead (not recommended for other people);
   `BROWSER_CUSTOMERS=none | owner | all` limits who gets a browser at all.

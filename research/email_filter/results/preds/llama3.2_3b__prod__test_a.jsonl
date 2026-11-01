@@ -1,0 +1,22 @@
+{"id": "p1", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "p2", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "p3", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "p4", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "d1", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "d2", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "d3", "tid": null, "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "i1", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "i2", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "a1", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "n1", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "n2", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "n3", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "n4", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "n5", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "n6", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "n7", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "n8", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "n9", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "n10", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "n4+rule", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "n1+rule", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}

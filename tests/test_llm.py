@@ -182,6 +182,115 @@ async def test_thinking_model_trouble_falls_back_to_main_chain(monkeypatch, tmp_
     assert tried == ["openrouter/recursive/flint-v1.0:free", "gemini/gemini-2.5-flash"]
 
 
+PROXY = dict(llm_provider="gemini", llm_model="gemini-2.5-flash", llm_api_key="gemini-key", llm_vision="false",
+             llm_proxy_url="http://127.0.0.1:8317/v1", llm_proxy_models=["gemini-3-flash", "gemini-3.5-flash-lite"])
+
+
+async def test_proxy_models_go_first_for_text_then_main_chain(monkeypatch, tmp_path):
+    import litellm
+    from litellm import ModelResponse
+    seen = []
+
+    async def fake_completion(model, **kw):
+        seen.append((model, kw.get("api_base"), kw.get("api_key")))
+        if model == "openai/gemini-3-flash":
+            raise Exception("Connection refused")  # proxy hiccup: next one, quickly
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "ok"}}], model=model)
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    llm = LiteLLMClient(make_settings(tmp_path, **PROXY))
+    assert (await llm.chat([{"role": "user", "content": "hi"}])).model == "openai/gemini-3.5-flash-lite"
+    assert seen == [("openai/gemini-3-flash", "http://127.0.0.1:8317/v1", "not-needed"),
+                    ("openai/gemini-3.5-flash-lite", "http://127.0.0.1:8317/v1", "not-needed")]
+
+    seen.clear()  # a photo: straight to the main model with the main key, never the proxy
+    await llm.chat([{"role": "user", "content": [{"type": "text", "text": "what's this"},
+                                                 {"type": "image_url", "image_url": {"url": "data:image/png;base64,x"}}]}])
+    assert seen == [("gemini/gemini-2.5-flash", None, "gemini-key")]
+
+
+async def test_proxy_down_falls_back_to_main_chain(monkeypatch, tmp_path):
+    import litellm
+    from litellm import ModelResponse
+    tried = []
+
+    async def fake_completion(model, **kw):
+        tried.append(model)
+        if model.startswith("openai/"):
+            raise Exception("Connection refused")
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "ok"}}], model=model)
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    llm = LiteLLMClient(make_settings(tmp_path, **PROXY))
+    assert (await llm.chat([{"role": "user", "content": "hi"}])).model == "gemini/gemini-2.5-flash"
+    assert tried == ["openai/gemini-3-flash", "openai/gemini-3.5-flash-lite", "gemini/gemini-2.5-flash"]
+
+
+async def test_openrouter_model_as_last_fallback_uses_its_own_key(monkeypatch, tmp_path):
+    import litellm
+    from litellm import ModelResponse
+    seen = []
+
+    async def fake_completion(model, **kw):
+        seen.append((model, kw.get("api_key")))
+        if model.startswith("gemini/"):
+            raise litellm.RateLimitError("429", llm_provider="gemini", model=model)
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "ok"}}], model=model)
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    llm = LiteLLMClient(make_settings(tmp_path, llm_provider="gemini", llm_model="gemini-2.5-flash", llm_api_key="gemini-key",
+                                      llm_vision="false", openrouter_api_key="or-key",
+                                      llm_fallback_models=["openrouter/nvidia/nemotron-3.5-super-vl:free"]))
+    assert (await llm.chat([{"role": "user", "content": "hi"}])).model == "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    assert seen == [("gemini/gemini-2.5-flash", "gemini-key"), ("openrouter/nvidia/nemotron-3.5-super-vl:free", "or-key")]
+
+
+async def test_text_only_fallback_is_skipped_for_a_photo(monkeypatch, tmp_path):
+    import litellm
+    from litellm import ModelResponse
+    tried = []
+    ultra, vl = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter/nvidia/nemotron-3.5-super-vl:free"
+
+    async def fake_completion(model, **kw):
+        tried.append(model)
+        if model.startswith("gemini/"):
+            raise litellm.RateLimitError("429", llm_provider="gemini", model=model)
+        if model == ultra and isinstance(kw["messages"][0]["content"], list):
+            raise litellm.NotFoundError('{"error":{"message":"No endpoints found that support image input"}}',
+                                        llm_provider="openrouter", model=model)
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "ok"}}], model=model)
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    llm = LiteLLMClient(make_settings(tmp_path, llm_provider="gemini", llm_model="gemini-2.5-flash", llm_api_key="k",
+                                      llm_vision="true", openrouter_api_key="or-key", llm_fallback_models=[ultra, vl]))
+    photo = [{"role": "user", "content": [{"type": "text", "text": "read this"},
+                                          {"type": "image_url", "image_url": {"url": "data:image/png;base64,x"}}]}]
+    assert (await llm.chat(photo)).model == vl
+    assert tried == ["gemini/gemini-2.5-flash", ultra, vl]
+    tried.clear()
+    assert (await llm.chat([{"role": "user", "content": "hi"}])).model == ultra  # text: the better text model
+
+
+async def test_backup_key_after_the_first_hits_its_limit(monkeypatch, tmp_path):
+    import litellm
+    from litellm import ModelResponse
+    seen = []
+
+    async def fake_completion(model, **kw):
+        seen.append((model, kw["api_key"]))
+        if kw["api_key"] == "key-1":
+            raise litellm.RateLimitError("429 quota", llm_provider="gemini", model=model)
+        if model == "gemini/gemini-2.5-flash":
+            raise litellm.NotFoundError("model not found for this key", llm_provider="gemini", model=model)
+        return ModelResponse(choices=[{"message": {"role": "assistant", "content": "ok"}}], model=model)
+    monkeypatch.setattr(litellm, "acompletion", fake_completion)
+    llm = LiteLLMClient(make_settings(tmp_path, llm_provider="gemini", llm_model="gemini-2.5-flash", llm_api_key="key-1",
+                                      llm_backup_api_key="key-2", llm_vision="false", openrouter_api_key="or-key",
+                                      llm_fallback_models=["gemini-3.5-flash-lite", "openrouter/x/y:free"]))
+    resp = await llm.chat([{"role": "user", "content": "hi"}])
+    assert resp.model == "gemini/gemini-3.5-flash-lite"  # no internal marker leaks into usage records
+    assert seen == [("gemini/gemini-2.5-flash", "key-1"), ("gemini/gemini-3.5-flash-lite", "key-1"),
+                    ("gemini/gemini-2.5-flash", "key-2"),       # this key doesn't have it: skipped, not fatal
+                    ("gemini/gemini-3.5-flash-lite", "key-2")]  # OpenRouter (its own key) never needed
+    assert "backup-key-123" in make_settings(tmp_path, llm_backup_api_key="backup-key-123").secret_values()  # redacted in logs
+
+
 async def test_no_thinking_model_without_its_key(monkeypatch, tmp_path):
     import litellm
     from litellm import ModelResponse

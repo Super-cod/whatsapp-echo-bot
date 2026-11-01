@@ -90,8 +90,11 @@ class Runtime:
             # If they've sent more messages since this one, quote it so it's clear what we're answering.
             moved_on = p.get("db_id") and ctx.db.one(
                 "SELECT 1 FROM messages WHERE role = 'user' AND id > ?", (p["db_id"],))
-            await self._send_like_a_person(channel, customer.phone_e164, p.get("message_id"), outcome.text,
-                                           ctx=ctx, quote=bool(moved_on))
+            if p.get("proactive"):
+                await channel.send_proactive(customer.phone_e164, outcome.text, customer.last_inbound_at)
+            else:
+                await self._send_like_a_person(channel, customer.phone_e164, p.get("message_id"), outcome.text,
+                                               ctx=ctx, quote=bool(moved_on))
         if p.get("message_id") and outcome.status != "waiting_approval":
             await self._react(channel, customer.phone_e164, p["message_id"], failed=outcome.status == "failed")
         if outcome.status == "done" and getattr(self.s, "memory", None):

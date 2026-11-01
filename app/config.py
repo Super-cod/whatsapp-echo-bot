@@ -44,12 +44,17 @@ class Settings:
     llm_api_key: str = ""
     llm_base_url: str = ""
     llm_fallback_models: list = field(default_factory=list)  # tried in order when the main model is overloaded
+    llm_backup_api_key: str = ""  # a second key for the same provider: the main models again when the first hits its limit
     llm_vision: str = "auto"  # auto | true | false
     llm_pdf: str = "auto"  # can the model read PDFs? auto | true | false
     # Tried first for text-only turns (e.g. a free OpenRouter reasoning model); the main chain above handles
     # images/PDFs and takes over whenever the thinking model is busy or fails.
     thinking_model: str = ""
     openrouter_api_key: str = ""
+    # Models on a local OpenAI-compatible server (e.g. CLIProxyAPI), tried first for text-only turns, in order.
+    llm_proxy_url: str = ""
+    llm_proxy_models: list = field(default_factory=list)
+    llm_proxy_key: str = ""
     embedding_model: str = ""
 
     # Agent limits
@@ -59,9 +64,14 @@ class Settings:
     max_cost_per_day: float = 0.0
     ack_after_seconds: float = 12.0  # the typing indicator and 👀 cover shorter waits
     reactions: str = "off"  # automatic reactions: off | errors (❌ only) | all (👀 ✅ ❌)
+    log_level: str = "INFO"  # DEBUG also logs reaction-picker scores to each user's log (for tuning)
     single_instance: bool = True  # refuse to start if another copy holds data/agent.lock
     work_reactions: bool = True  # 👀 when the agent searches, 👍 when it does something
-    reaction_every: int = 4  # the model may react to at most one in this many user messages
+    reaction_every: int = 4  # at most one feeling reaction (😂 🙏 🎉 …) per this many user messages
+    feeling_reactions: bool = True  # feeling reactions from the local embedding picker (no LLM calls)
+    reaction_model: str = "intfloat/multilingual-e5-small"
+    reaction_threshold: float = 0.88
+    reaction_margin: float = 0.01
     action_notices: bool = False  # append "ℹ️ Did X" lines after low-risk actions (the model says it anyway)
     worker_count: int = 4
     history_messages: int = 40
@@ -94,6 +104,11 @@ class Settings:
 
     # Scheduler
     scheduler_interval_seconds: int = 10
+    email_watch_minutes: int = 10  # how often email alerts look at a user's Gmail; 0 = feature off
+    email_sort_model: str = ""  # e.g. ollama/qwen2.5:3b to sort mail on this PC; empty = main LLM
+    email_sort_parallel: int = 1  # requests sent to the local model at once
+    email_filter_model: str = ""  # checkpoint folder of the small local filter model (app/core/email_student.py)
+    ollama_url: str = "http://localhost:11434"
 
     # Google
     google_client_id: str = ""
@@ -147,7 +162,8 @@ class Settings:
         return bool(self.google_client_id and self.google_client_secret)
 
     def secret_values(self) -> list[str]:
-        vals = [self.llm_api_key, self.openrouter_api_key, self.whatsapp_token, self.whatsapp_app_secret,
+        vals = [self.llm_api_key, self.llm_backup_api_key, self.llm_proxy_key, self.openrouter_api_key,
+                self.whatsapp_token, self.whatsapp_app_secret,
                 self.whatsapp_verify_token, self.admin_token, self.encryption_key,
                 self.google_client_secret, self.search_api_key, self.transcribe_api_key,
                 self.cloudflare_tunnel_token]
@@ -173,10 +189,14 @@ def load_settings(env_file: Path | None = None) -> Settings:
         llm_api_key=e("LLM_API_KEY", ""),
         llm_base_url=e("LLM_BASE_URL", ""),
         llm_fallback_models=[m.strip() for m in e("LLM_FALLBACK_MODELS", "").split(",") if m.strip()],
+        llm_backup_api_key=e("LLM_BACKUP_API_KEY", "").strip(),
         llm_vision=e("LLM_VISION", "auto").lower(),
         llm_pdf=e("LLM_PDF", "auto").lower(),
         thinking_model=e("THINKING_MODEL", "").strip(),
         openrouter_api_key=e("OPENROUTER_API_KEY", ""),
+        llm_proxy_url=e("LLM_PROXY_URL", "").strip(),
+        llm_proxy_models=[m.strip() for m in e("LLM_PROXY_MODELS", "").split(",") if m.strip()],
+        llm_proxy_key=e("LLM_PROXY_KEY", ""),
         embedding_model=e("EMBEDDING_MODEL", ""),
         max_steps=_int(e("MAX_STEPS"), 25),
         task_timeout_seconds=_int(e("TASK_TIMEOUT_SECONDS"), 600),
@@ -184,7 +204,12 @@ def load_settings(env_file: Path | None = None) -> Settings:
         max_cost_per_day=_float(e("MAX_COST_PER_DAY"), 0.0),
         ack_after_seconds=_float(e("ACK_AFTER_SECONDS"), 12.0),
         reactions=e("REACTIONS", "off").strip().lower(),
+        log_level=e("LOG_LEVEL", "INFO").strip().upper() or "INFO",
         reaction_every=_int(e("REACTION_EVERY"), 4),
+        feeling_reactions=_bool(e("FEELING_REACTIONS"), True),
+        reaction_model=e("REACTION_MODEL", "intfloat/multilingual-e5-small").strip(),
+        reaction_threshold=_float(e("REACTION_THRESHOLD"), 0.88),
+        reaction_margin=_float(e("REACTION_MARGIN"), 0.01),
         work_reactions=_bool(e("WORK_REACTIONS"), True),
         action_notices=_bool(e("ACTION_NOTICES"), False),
         worker_count=_int(e("WORKER_COUNT"), 4),
@@ -209,6 +234,11 @@ def load_settings(env_file: Path | None = None) -> Settings:
         registration=e("REGISTRATION", "open").strip().lower(),
         new_users_per_day=_int(e("NEW_USERS_PER_DAY"), 20),
         scheduler_interval_seconds=_int(e("SCHEDULER_INTERVAL_SECONDS"), 10),
+        email_watch_minutes=_int(e("EMAIL_WATCH_MINUTES"), 10),
+        email_sort_model=e("EMAIL_SORT_MODEL", "").strip(),
+        email_sort_parallel=_int(e("EMAIL_SORT_PARALLEL"), 1),
+        email_filter_model=e("EMAIL_FILTER_MODEL", "").strip(),
+        ollama_url=e("OLLAMA_URL", "http://localhost:11434").rstrip("/"),
         google_client_id=e("GOOGLE_CLIENT_ID", ""),
         google_client_secret=e("GOOGLE_CLIENT_SECRET", ""),
         public_base_url=e("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/"),

@@ -109,6 +109,18 @@ class WhatsAppChannel(Channel):
     def _auth(self):
         return {"Authorization": f"Bearer {self.s.whatsapp_token}"}
 
+    async def own_number(self) -> str | None:
+        """The bot's own number in digits (for wa.me links), looked up once from Meta."""
+        if getattr(self, "_own_number", None) is None and self.s.whatsapp_configured:
+            try:
+                r = await self.http.get(f"{self.base}/{self.s.whatsapp_phone_number_id}",
+                                        params={"fields": "display_phone_number"}, headers=self._auth)
+                r.raise_for_status()
+                self._own_number = _digits(r.json().get("display_phone_number", "")) or None
+            except Exception as e:
+                log.warning("Couldn't look up our WhatsApp number: %s", e)
+        return getattr(self, "_own_number", None)
+
     async def _post(self, payload: dict) -> dict | None:
         if not self.s.whatsapp_configured:
             log.warning("WhatsApp not configured; dropping outgoing %s", payload.get("type"))

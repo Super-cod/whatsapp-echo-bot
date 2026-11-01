@@ -31,6 +31,8 @@ class Services:
         self.scheduler = None
         self.memory = None
         self.mcp = None
+        self.reaction_picker = None
+        self.email_watch = None
 
     def register_channel(self, channel: Channel):
         self.channels[channel.name] = channel
@@ -56,6 +58,13 @@ class Services:
         await self.queue.start()
         if self.scheduler:
             await self.scheduler.start()
+        # Load local models in the background so the first message (or mail check) isn't the one that waits.
+        import asyncio
+        from app.core.tasks_util import spawn
+        if self.reaction_picker is not None:
+            spawn(asyncio.to_thread(self.reaction_picker.load), "reaction-picker-load")
+        if self.email_watch is not None and self.email_watch.student is not None:
+            spawn(asyncio.to_thread(self.email_watch.student.load), "email-filter-load")
         if self.mcp and self.tools is not None:
             # Connect in the background: a first `npx` download can take a minute.
             from app.core.tasks_util import spawn

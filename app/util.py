@@ -1,8 +1,13 @@
 """Small shared helpers."""
 import re
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
+
+# The local models (reaction picker, email filter) load on background threads; importing transformers /
+# sentence-transformers from two threads at once fails ("cannot import name ..."), so loads take turns.
+ML_LOAD_LOCK = threading.Lock()
 
 
 def utcnow() -> datetime:

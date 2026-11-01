@@ -1,20 +1,9 @@
-"""Reactions stay rare (a budget in code, not just the prompt), and the bot notices the user's reactions."""
-import json
-
+"""The bot notices the user's reactions to its messages (and never answers them on their own)."""
 from app.channels.base import IncomingMessage
 from app.channels.whatsapp import parse_payload
 from app.main import build_services
 from tests.conftest import OWNER, make_settings
-from tests.fakes import FakeLLM, call, text
-
-
-def always_react(messages, tools):
-    """Tries to react to every single message, like an over-eager model."""
-    if not tools:
-        return text("ok")  # memory extraction etc.
-    if messages[-1]["role"] == "user":
-        return call("react_to_message", emoji="👀")
-    return text("here you go")
+from tests.fakes import FakeLLM, text
 
 
 async def services(tmp_path, script, **kw):
@@ -26,54 +15,6 @@ async def services(tmp_path, script, **kw):
 async def say(s, mid, msg="look this up"):
     await s.gateway.receive(IncomingMessage("local", OWNER, mid, msg))
     await s.queue.run_until_idle()
-
-
-def reactions(s):
-    return [e["message_id"] for e in s.channels["local"].sent if e["type"] == "reaction"]
-
-
-async def test_over_eager_model_reacts_at_most_once_per_four_messages(tmp_path):
-    s = await services(tmp_path, always_react)
-    try:
-        for i in range(1, 10):
-            await say(s, f"m{i}")
-        assert reactions(s) == ["m1", "m5", "m9"]
-        # Refused reactions still get a real text reply, never silence or 🤔.
-        texts = [e["text"] for e in s.channels["local"].sent if e["type"] == "text"]
-        assert texts == ["here you go"] * 9
-    finally:
-        await s.stop()
-
-
-async def test_whole_reply_reaction_is_not_limited(tmp_path):
-    def script(messages, tools):
-        if not tools:
-            return text("ok")
-        if messages[-1]["role"] == "user":
-            return call("react_to_message", emoji="👍", whole_reply=True)
-        return text("")
-    s = await services(tmp_path, script)
-    try:
-        await say(s, "m1", "ok thanks")
-        await say(s, "m2", "gn")
-        assert reactions(s) == ["m1", "m2"]
-        assert not [e for e in s.channels["local"].sent if e["type"] == "text"]
-    finally:
-        await s.stop()
-
-
-async def test_one_reaction_per_message(tmp_path):
-    def script(messages, tools):
-        if not tools:
-            return text("ok")
-        n_tool = sum(1 for m in messages if m["role"] == "tool")
-        return call("react_to_message", emoji="😂") if n_tool < 2 else text("lol")
-    s = await services(tmp_path, script)
-    try:
-        await say(s, "m1", "joke")
-        assert reactions(s) == ["m1"]
-    finally:
-        await s.stop()
 
 
 def test_whatsapp_reaction_is_parsed():

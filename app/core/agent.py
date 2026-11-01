@@ -48,13 +48,9 @@ CONTEXT
 - Quick messages in a row = one thought; answer once. [Replying to: "..."] = answer about that exact message.
 - Durable facts (preferences, people, dates, PNRs, profile details) -> save_fact.
 
-REACTIONS
-- 👀 (you're searching / looking it up) and 👍 (you're doing it) go on their message automatically when you use tools.
-- react_to_message is only for feelings, and rare: a joke that landed 😂, real news 🎉 / 😢 / 😮, heartfelt
-  thanks ❤️ / 🙏. First step, max one, fit what they said. Most messages get none.
-- Don't react AND say the same thing in words. Don't reuse the emoji you used last time.
-- If a reaction is the whole answer ("ok thanks", "gn", "👍"), call it with whole_reply=true and send an empty reply.
-- "Not sent" from the tool -> just reply normally, don't mention it.
+REACTIONS (automatic; you never react yourself)
+- [You reacted X to this] under their message = that emoji is already on it. Don't say the same thing in words;
+  if the message needs no words at all ("ok thanks", "gn", "👍"), send an empty reply.
 - [They reacted X to this] under your message = their reaction to it: 👍 / ❤️ = yes / liked it, 😂 = found it funny,
   😮 / 😢 = surprised / sad. Take it into account; never thank them for a reaction or reply to it on its own.
 
@@ -65,6 +61,11 @@ FILES
 GOOGLE (Gmail, Calendar, Tasks for to-dos/notes, Drive)
 - Use the gmail_ / calendar_ / tasks_ / drive_ tools. Missing, or a tool says to reconnect -> connect_account and
   send them the link in one short message. Never type a Google password anywhere or ask for one.
+- Email alerts (email_watch): you watch their inbox and tell them about placement/job mail and mail with a task
+  or deadline. "Tell me when important mail comes" -> on; "also tell me about X" -> add; "check my mail" ->
+  check_now; "any mail about X?" -> check_now with want=X. Gmail not connected -> connect_account first.
+- [Email alert: …] = mail that matched their rules arrived; tell them as it asks (short, deadline, reminder offer).
+- You offered a reminder for a mail and they say yes / a time -> set_reminder with the task and that time.
 - Google Keep has no access for apps: keep notes in Tasks (or save_note) and say so if they ask for Keep.
 
 TOOL ORDER (cheapest first; steps are limited, batch independent calls, never re-read what you have)
@@ -79,9 +80,13 @@ BROWSER
 - Submits, purchases, sends and posts go to the user for approval automatically; just call the tool.
 
 LOGINS (you do the whole job; they only do the human bits)
-- Never ask for, type, or repeat passwords or card numbers. If they send one, tell them to delete it.
-- Sign-in -> browser_fill_login if a login is saved. Otherwise (or "Sign in with Google") -> browser_show_user so they
-  sign in themselves on the live page; the login stays in their browser for next time.
+- Never ask for, type, or repeat passwords or card numbers. If they send one in chat, tell them to delete it and
+  send a vault_link to save it privately instead.
+- Their VAULT holds saved logins and private details (vault_list shows site names and labels only). Sign-in ->
+  browser_fill_login. No saved login -> vault_link (site=that domain) so they save it on the secure page, then stop;
+  or, for "Sign in with Google" / if they'd rather, browser_show_user so they sign in themselves on the live page.
+- Forms needing a private detail in the vault (address, ID number) -> browser_fill_info with its label.
+- "Save/change/delete my password or details" -> vault_link. Never collect them in chat.
 - OTP / verification code -> ask_for_code with the code box's number, tell them to send it, stop. It's typed in for
   you. Never create accounts unasked.
 
@@ -262,12 +267,13 @@ class Agent:
                     state["messages"].append({"role": "user", "content": grounding.fix_note(problems)})
                     self.save(ctx, task_id, state)
                     continue
-                if not text and not _reacted(state["messages"]):
+                reacted = _our_reaction(ctx)
+                if not text and not reacted:
                     text = "🤔"  # the model said nothing at all; don't leave the user hanging
                 if state.get("notices") and self.settings.action_notices:
                     text += "\n\n" + "\n".join(f"ℹ️ {n}" for n in state["notices"])
                 # A reaction-only reply still goes into history, so the model remembers it.
-                stored = text or f"(reacted {_reaction_emoji(state['messages'])})"
+                stored = text or f"(reacted {reacted})"
                 self.save(ctx, task_id, state, status="done", result=stored)
                 self._store_reply(ctx, stored)
                 return Outcome("done", text)
@@ -301,8 +307,6 @@ class Agent:
         """👀 on their message when we start searching, 👍 when we start doing something."""
         if not self.settings.work_reactions or ctx.extra.get("reacted") or not self.s.tools:
             return
-        if any(c["function"]["name"] == "react_to_message" for c in calls):
-            return  # the model picked a reaction itself
         picks = set()
         for call in calls:
             tool = self.s.tools.get(call["function"]["name"])
@@ -444,13 +448,11 @@ class Agent:
             r["result_json"] or "" for r in ctx.db.all("SELECT result_json FROM tool_logs ORDER BY id DESC LIMIT 100")])
         if note := grounding.flight_number_note(goal, saved):
             system += "\n\n" + note
-        history = [{"role": r["role"], "content": r["content"] + (
-            f"\n[They reacted {r['reaction']} to this]" if r["role"] == "assistant" and r["reaction"] else "")}
-            for r in rows]
+        history = [{"role": r["role"], "content": r["content"] + _reaction_note(r)} for r in rows]
         if not history or history[-1]["role"] != "user":
             history.append({"role": "user", "content": goal})
         else:
-            history[-1]["content"] = goal  # e.g. voice note transcript instead of "[audio]"
+            history[-1]["content"] = goal + _reaction_note(rows[-1])  # e.g. voice transcript instead of "[audio]"
         if extra_user_parts:
             history[-1] = {"role": "user", "content": [{"type": "text", "text": history[-1]["content"]},
                                                        *extra_user_parts]}
@@ -484,20 +486,20 @@ def _gap_note(rows) -> str | None:
             "Treat it as picking the conversation back up; older topics may be stale.")
 
 
-def _reacted(messages: list[dict]) -> bool:
-    """Did the model react to the user's message during this task?"""
-    return bool(_reaction_emoji(messages))
+def _reaction_note(row) -> str:
+    """Reactions shown to the model: ours under their messages, theirs under ours."""
+    if not row["reaction"]:
+        return ""
+    return f"\n[{'You' if row['role'] == 'user' else 'They'} reacted {row['reaction']} to this]"
 
 
-def _reaction_emoji(messages: list[dict]) -> str:
-    """The emoji the model actually sent (a reaction the budget refused doesn't count)."""
-    sent = {m.get("tool_call_id") for m in messages
-            if m["role"] == "tool" and "Reacted " in str(m.get("content", ""))}
-    for m in reversed(messages):
-        for c in (m.get("tool_calls") or []) if m["role"] == "assistant" else []:
-            if c["function"]["name"] == "react_to_message" and c["id"] in sent:
-                return _parse_args(c["function"].get("arguments")).get("emoji", "")
-    return ""
+def _our_reaction(ctx) -> str:
+    """The reaction on the message this task answers (a work or feeling reaction), if any."""
+    if ctx.extra.get("reacted"):
+        return ctx.extra["reacted"]
+    mid = ctx.extra.get("message_id")
+    row = ctx.db.one("SELECT reaction FROM messages WHERE role = 'user' AND channel_message_id = ?", (mid,)) if mid else None
+    return (row["reaction"] if row else None) or ""
 
 
 def _unanswered_calls(messages: list[dict]) -> list[dict]:

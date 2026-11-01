@@ -5,7 +5,9 @@ import re
 import time
 
 from app.channels.base import IncomingMessage
+from app.core.reaction_picker import feeling_budget_ok, should_skip
 from app.core.tasks_util import spawn
+from app.logging_setup import customer_logger
 from app.util import now_iso
 
 log = logging.getLogger(__name__)
@@ -74,17 +76,48 @@ class Gateway:
             kind = "approval"
             payload.update(decision)
         s.queue.enqueue(customer.id, kind, payload)
+        if not decision:
+            self._maybe_feel(customer, db, db_id, msg, channel)
         return "queued"
 
-    def continue_after(self, customer, note: str, channel: str | None = None, message_id: str | None = None):
-        """Pick the work back up after the user did a step themselves (solved a CAPTCHA, sent a code)."""
+    def _maybe_feel(self, customer, db, db_id: int, msg: IncomingMessage, channel):
+        """A feeling reaction (😂 🙏 🎉 …) from the local picker, right away, without asking the model."""
+        s = self.s
+        picker = getattr(s, "reaction_picker", None)
+        if picker is None or not s.settings.feeling_reactions or s.settings.reactions == "all":
+            return  # (REACTIONS=all already puts 👀 on every message)
+        if should_skip(msg.text, has_media=bool(msg.media), button_id=msg.button_id,
+                       yes_no_words=YES_WORDS | NO_WORDS):
+            return
+        spawn(self._feel(customer, db, db_id, msg, channel, picker), "feeling-reaction")
+
+    async def _feel(self, customer, db, db_id, msg, channel, picker):
+        try:
+            emoji, info = await picker.apick(msg.text)
+            logs_dir = self.s.store.customer_root(customer.id) / "logs"
+            customer_logger(customer.id, logs_dir).debug(
+                "reaction picker msg=%s -> %s %s", msg.message_id, emoji or "none", info)
+            if not emoji or not feeling_budget_ok(db, self.s.settings.reaction_every, picker.feeling_emojis):
+                return
+            claimed = db.execute("UPDATE messages SET reaction = ? WHERE id = ? AND reaction IS NULL",
+                                 (emoji, db_id)).rowcount
+            if claimed:
+                await channel.send_reaction(customer.phone_e164, msg.message_id, emoji)
+        except Exception as e:
+            log.warning("Feeling reaction skipped: %s: %s", type(e).__name__, e)
+
+    def continue_after(self, customer, note: str, channel: str | None = None, message_id: str | None = None,
+                       proactive: bool = False):
+        """Pick the work back up after the user did a step themselves (solved a CAPTCHA, sent a code), or start
+        work they didn't just ask for (an email alert). proactive=True sends the reply like a reminder, so
+        WhatsApp still delivers it outside the 24-hour window."""
         db = self.s.store.get_db(customer.id)
         db_id = db.insert(
             "INSERT INTO messages (role, content, channel_message_id, created_at) VALUES ('user', ?, ?, ?)",
             (note, message_id, now_iso()))
         self.s.queue.enqueue(customer.id, "message", {
             "channel": channel or self.s.channel_for(customer).name, "message_id": message_id, "text": note,
-            "button_id": None, "media": None, "db_id": db_id})
+            "button_id": None, "media": None, "db_id": db_id, "proactive": proactive})
 
     @staticmethod
     def _waiting_code(customer, msg: IncomingMessage) -> str | None:

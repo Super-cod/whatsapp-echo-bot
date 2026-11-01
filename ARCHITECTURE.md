@@ -105,9 +105,12 @@ app/
     runtime.py         runs one job: batch quick messages, read media, run agent, send reply
     agent.py           system prompt, context building, the tool-calling loop, approvals
     grounding.py       code checks on replies (numbers, claimed actions, leaks, flight-number mix-ups)
+    reaction_picker.py local embedding model that picks feeling reactions (+ reaction_examples.yaml)
     llm.py             LiteLLM client: fallback chain, cooldowns, busy retry
     memory.py          facts, embeddings search, summaries, auto fact extraction
-    scheduler.py       fires reminders, expires approvals
+    scheduler.py       fires reminders, expires approvals, starts email-alert checks
+    email_watch.py     watches a user's Gmail; alerts on placement / deadline / asked-for mail, offers reminders
+    vault.py           one-time page where users save logins and private details (encrypted)
     approvals.py       pending approval rows
     onboarding.py      model-free sign-up chat for new numbers
     google_auth.py     per-user Google OAuth (one-time links, PKCE, encrypted tokens) + GoogleTool base
@@ -194,7 +197,7 @@ In order:
 5. **Waiting for an OTP?** If the agent asked for a code and this message is 4–8 digits, it's typed
    straight into the site and never stored or shown to the model (see 7.4).
 6. Store the message; a swipe-reply becomes `[Replying to: "…"] text`.
-7. Mirror it to an open `/chat` page, if any.
+7. Mirror it to an open `/chat` page, if any, and start the local feeling-reaction picker (section 5).
 8. A Yes/No tap (or a lone "yes"/"no" with one approval pending) becomes an `approval` job; anything
    else a `message` job.
 
@@ -261,10 +264,33 @@ table after every step, so a crash or an approval pause resumes exactly where it
 On a hit, the model gets one note listing exactly what to fix and must rewrite (it may call tools).
 Only one rewrite round per task, so it can never loop.
 
-**Reactions**: the first real tool call reacts on the user's message: 👀 for lookups, 👍 for doing
-something, nothing for chit-chat or bookkeeping. The model can instead pick one feeling reaction
-(😂 ❤️ 🎉 …), budgeted to about one in four messages. At most one reaction per message.
+**Reactions** (none of them cost a model request). At most one per message: whoever claims
+`messages.reaction` first wins (an atomic `UPDATE … WHERE reaction IS NULL`).
 
+```mermaid
+flowchart LR
+    IN["their text message stored<br/>(gateway)"] --> SK{"skip?<br/>media only · button / yes-no ·<br/>OTP · digits · < 2 chars"}
+    SK -- no --> PK["reaction_picker (local, CPU)<br/>embed → top-3 cosine per class"]
+    PK --> D{"best class serious?<br/>score < 0.65?<br/>lead < 0.05?"}
+    D -- no --> B{"budget: last feeling reaction<br/>≥ 4 user messages ago?"}
+    B -- yes --> R["claim + send 😂 🙏 🎉 🔥 💪 😅 ❤️ 😮 😢 👋"]
+    AG["agent's first tool call"] --> W["👀 lookup / 👍 action<br/>(only if nothing claimed yet)"]
+```
+
+- **Feeling reactions** come from `app/core/reaction_picker.py`, right after the message is stored and
+  before the agent runs. A local sentence-transformers model (`REACTION_MODEL`, default
+  `intfloat/multilingual-e5-small`, CPU, English + Hindi + Hinglish) embeds the message; each class in
+  `app/core/reaction_examples.yaml` scores the mean of its top-3 cosine similarities. It reacts only if
+  the winner isn't `serious` (illness, death, money or legal trouble, distress: never react), scores at
+  least `REACTION_THRESHOLD` and leads the runner-up by `REACTION_MARGIN`. Budget: one feeling reaction
+  per `REACTION_EVERY` (4) user messages. Example vectors are cached in `data/cache/reaction_examples.npz`
+  (rebuilt when the YAML or model changes); the model loads in the background at startup. Any failure
+  means "no reaction", never a delayed or broken reply. Scores go to the user's log at debug level.
+- **Work reactions**: the agent's first real tool call puts 👀 (lookups) or 👍 (doing something) on the
+  message, unless it already has a feeling reaction.
+- **The model never reacts** (no reaction tool). It sees `[You reacted X to this]` under their message and
+  may send an empty reply when the reaction says it all ("ok thanks", "gn").
+- **Tuning**: `python scripts/tune_reactions.py` sweeps threshold and margin over your own past data.
 ---
 
 ## 6. Tools
@@ -285,12 +311,13 @@ Gmail tools only exist for users who connected Gmail.
 | Group | Tools |
 |---|---|
 | Web | `web_search` (Tavily / Brave / SerpAPI / DuckDuckGo fallback), `web_fetch` (public URLs only) |
-| Browser | `browser_open`, `browser_read`, `browser_click`, `browser_type`, `browser_press`, `browser_back`, `browser_screenshot`, `browser_close`, `browser_fill_login`, `browser_show_user`, `ask_for_code` |
+| Browser | `browser_open`, `browser_read`, `browser_click`, `browser_type`, `browser_press`, `browser_back`, `browser_screenshot`, `browser_close`, `browser_fill_login`, `browser_fill_info`, `browser_show_user`, `ask_for_code` |
+| Vault | `vault_link` (one-time page where the user saves logins / private details), `vault_list` (sites and labels only) |
 | Files | `list_my_files`, `read_my_file`, `send_file` (all confined to the user's folder) |
 | Memory & notes | `save_fact`, `forget_fact`, `save_note`, `search_notes` |
 | Reminders | `set_reminder` (one-off or repeating), `list_reminders`, `cancel_reminder` |
-| Google | `gmail_search/read/draft/send`, `calendar_list/create/update/delete`, `tasks_list/add/complete`, `drive_search/read`, `connect_account`, `disconnect_account` |
-| Other | `flight_status`, `react_to_message` |
+| Google | `gmail_search/read/draft/send`, `calendar_list/create/update/delete`, `tasks_list/add/complete`, `drive_search/read`, `connect_account`, `disconnect_account`, `email_watch` (alerts on/off, extra rules, check now) |
+| Other | `flight_status` |
 | MCP | any server in `mcp_servers.json`, as `<server>__<tool>` |
 
 **Untrusted output**: every tool result is wrapped in `<untrusted_content source="tool:…">`; the
@@ -368,6 +395,20 @@ Auto-extraction pulls stable facts from each exchange, always using the keys `re
 `app/core/scheduler.py` ticks every 10 s over all users:
 - **Reminders** due → sent proactively; repeating ones roll forward to the next future time.
 - **Approvals** older than 30 minutes expire; the task is cancelled and the user told what was NOT done.
+- **Email alerts** (`app/core/email_watch.py`): for users who turned them on, every `EMAIL_WATCH_MINUTES`
+  (default 10), and whenever they ask ("check my mail", "any mail about my refund?"), new inbox mail is
+  listed (skipping spam, promotions and social) and handled in two steps:
+  1. **Filter, one call per email**, on a cheap model: a local Ollama model when `EMAIL_SORT_MODEL` is set
+     (`app/core/local_llm.py`), else the main one. It only answers `{"match", "rule"}` against the built-in
+     rules (placement/job mail; something to do or a deadline) plus the user's own ("mails from Prof. Rao")
+     and any one-off request. If the local model fails, the main model filters that mail instead.
+  2. **Only matches go to the main agent**, as an `[Email alert: …]` turn (`gateway.continue_after`,
+     sent proactively so the 24-hour window doesn't block it). It writes the message: what it is, what to
+     do, the deadline, and "should I remind you at …?". Their "yes" is a normal turn → `set_reminder`.
+
+  Email text is wrapped as untrusted for both models. Seen ids are kept so nothing is filtered or sent twice;
+  a mail no model could filter is retried next check; losing Gmail access pauses alerts and tells the user.
+  `scripts/bench_email_sort.py` measures local models' filter accuracy and speed on this PC.
 
 Proactive messages respect WhatsApp's 24-hour window: inside it, plain text; outside it, the approved
 template in `WHATSAPP_REMINDER_TEMPLATE`.
@@ -448,8 +489,10 @@ throughout).
 **Secrets**
 - `.env` holds keys; never committed (`.gitignore`), and secret values are redacted from logs.
 - Google tokens and saved site logins are Fernet-encrypted (`ENCRYPTION_KEY`) in the user's DB.
-- Passwords are filled by `browser_fill_login` without passing through the model; OTPs are typed by
-  the gateway without being stored.
+- The vault (`app/core/vault.py`): users save site logins and private details on a one-time
+  `/vault?link=…` page, never in chat. `browser_fill_login` / `browser_fill_info` type them into pages
+  without the values passing through the model; the model only sees site names and labels. OTPs are typed
+  by the gateway without being stored.
 
 **Entry points**
 - Webhook: HMAC signature required.
@@ -511,6 +554,7 @@ data/
 | `/`, `/privacy`, `/terms` | public | pages Google's consent screen requires |
 | `/connect/google`, `/start`, `/callback` | the user, via one-time link | Google connect flow |
 | `/browser/live`, `/frame`, `/act`, `/done` | the user, via one-time link | live browser for CAPTCHAs and sign-ins |
+| `/vault`, `/vault/save`, `/vault/delete`, `/vault/done` | the user, via one-time link | save / delete logins and private details |
 | `/chat` + `/chat/ws` | admin, localhost | chat as any user; live view of their WhatsApp chat |
 | `/inbox` + `/inbox/api/*` | admin, localhost | read-only view of all chats |
 | `/admin/status`, `/admin/history` | admin, localhost | users, jobs, failures, transcripts |
@@ -563,6 +607,4 @@ From the production plan (`WhatsApp Assistant HLD & LLD`), not built yet:
 - **Staleness guard**: re-answer with the newer message included instead of quoting the old one.
 - **Observability**: one trace id per message across logs, tool calls and sends; heartbeat and alerts.
 - **Eval suite**: replaying real conversations with a grader.
-- **Credential vault form**: a web form to save site logins (today: `scripts/save_login.py`
-  on the PC, or the user signs in via the live browser link).
 - **Permanent WhatsApp token** and an own business number with approved templates (Meta setup).

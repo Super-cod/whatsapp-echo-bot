@@ -13,7 +13,8 @@ def make_settings(tmp_path, **kw) -> Settings:
                 encryption_key="", worker_count=2, scheduler_interval_seconds=1,
                 memory_auto_extract=False, reactions="all", action_notices=True,
                 batch_window_seconds=0, mcp_config=tmp_path / "no-mcp.json",
-                browser_customers="all", browser_mode="host", registration="closed", work_reactions=False)
+                browser_customers="all", browser_mode="host", registration="closed", work_reactions=False,
+                feeling_reactions=False)
     base.update(kw)
     return Settings(**base)
 

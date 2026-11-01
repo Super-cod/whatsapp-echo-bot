@@ -14,7 +14,9 @@ from app.channels.whatsapp import WhatsAppChannel, build_router as whatsapp_rout
 from app.config import Settings, load_settings
 from app.core.llm import build_llm
 from app.core.google_auth import build_router as google_router
+from app.core.vault import build_router as vault_router
 from app.core.mcp_client import MCPManager
+from app.core.email_watch import EmailWatcher
 from app.core.memory import Memory
 from app.core.security import Crypto
 from app.core.scheduler import Scheduler
@@ -31,11 +33,15 @@ def build_services(settings: Settings, llm=None, tools=None) -> Services:
     services.tools = ToolRegistry(settings, tools)
     services.scheduler = Scheduler(services)
     services.memory = Memory(services)
+    services.email_watch = EmailWatcher(services)
     sandbox = DockerSandbox(settings)  # one container per customer: their tools and their browser
     services.browser = BrowserManager(settings, sandbox=sandbox)
     services.mcp = MCPManager(settings, settings.mcp_config, sandbox=sandbox)
     if settings.encryption_key:
         services.crypto = Crypto(settings.encryption_key)
+    if settings.feeling_reactions:
+        from app.core.reaction_picker import ReactionPicker
+        services.reaction_picker = ReactionPicker.from_settings(settings)
     local, whatsapp = LocalChannel(), WhatsAppChannel(settings)
     whatsapp.watchers.append(local.show)  # an open /chat page shows WhatsApp chats live
     services.register_channel(local)
@@ -69,7 +75,8 @@ def single_instance_lock(data_dir):
 def create_app(settings: Settings | None = None, services: Services | None = None) -> FastAPI:
     settings = settings or load_settings()
     if services is None:
-        setup_logging(settings.data_dir / "logs", settings.secret_values())
+        setup_logging(settings.data_dir / "logs", settings.secret_values(),
+                      level=getattr(logging, settings.log_level, logging.INFO))
         services = build_services(settings)
 
     @asynccontextmanager
@@ -91,6 +98,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.include_router(google_router(services))
     app.include_router(site_router(services))
     app.include_router(live_router(services))
+    app.include_router(vault_router(services))
 
     @app.get("/health")
     async def health():

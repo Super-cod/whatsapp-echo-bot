@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 from app.browser.live import LIVE_MINUTES, make_link
 from app.browser.manager import BrowserError, click_is_risky
-from app.core.google_auth import load_credential
+from app.core.vault import find_info, find_login
 from app.tools._web import BlockedURL, assert_public_url
 from app.tools.base import Tool
 
@@ -207,20 +207,44 @@ class BrowserFillLogin(_Browser):
     async def act(self, ctx, username_element_id, password_element_id):
         url = await _mgr(ctx).current_url(ctx)
         host = (urlparse(url).hostname or "") if url else ""
-        creds = None
-        parts = host.split(".")
-        for i in range(len(parts) - 1):  # www.amazon.in -> amazon.in
-            creds = load_credential(ctx, f"login:{'.'.join(parts[i:])}")
-            if creds:
-                break
-        if not creds:
-            return f"Error: no saved login for {host}. The user can add one with scripts/save_login.py."
+        found = find_login(ctx, host) if ctx.services.crypto else None
+        if not found:
+            return (f"Error: no saved login for {host or 'this page'}. Call vault_link with site={host!r} so they save "
+                    "it on the secure page (never in chat), or browser_show_user so they sign in themselves.")
+        domain, creds = found
+        el = _mgr(ctx).element(ctx, password_element_id)
+        if el is not None and not el.get("password"):
+            return "Error: that isn't a password box. browser_read again and give the password field's number."
         await _mgr(ctx).fill_secret(ctx, username_element_id, creds["username"])
         await _mgr(ctx).fill_secret(ctx, password_element_id, creds["password"])
-        return f"Filled saved login for {host}."
+        return f"Filled the saved login for {domain}. Now click the sign-in button."
 
     def notice(self, args):
-        return "Used a saved login in the browser"
+        return "Used a saved login from your vault"
+
+
+class BrowserFillInfo(_Browser):
+    name = "browser_fill_info"
+    description = ("Type one of the user's saved private details (from vault_list, e.g. 'PAN number', 'Home address') "
+                   "into an input by its number. You never see the value.")
+    parameters = {"type": "object", "properties": {"element_id": {"type": "integer"},
+                                                   "label": {"type": "string", "description": "Label from vault_list"}},
+                  "required": ["element_id", "label"]}
+    risk = "read"
+    external = False
+
+    async def act(self, ctx, element_id, label):
+        item = find_info(ctx, label) if ctx.services.crypto else None
+        if not item:
+            return (f"Error: no saved detail called {label!r}. vault_list shows what's saved; vault_link lets them "
+                    "add it privately.")
+        el = _mgr(ctx).element(ctx, element_id)
+        if el is None:
+            return "Error: element not found; call browser_read again."
+        if el.get("password"):
+            return "Error: that's a password box; use browser_fill_login."
+        await _mgr(ctx).fill_secret(ctx, element_id, item["value"])
+        return f"Typed their saved {item.get('label') or label} into [{element_id}]."
 
 
 class BrowserShowUser(_Browser):

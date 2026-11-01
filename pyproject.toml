@@ -15,6 +15,11 @@ dependencies = [
     "websockets",
     "playwright",
     "mcp",  # litellm 1.106 imports it without declaring it
+    "pyyaml",
+    "numpy",
+    # Local feeling-reaction picker. Install the CPU build of torch FIRST (much smaller):
+    #   pip install torch --index-url https://download.pytorch.org/whl/cpu
+    "sentence-transformers",
 ]
 
 [project.optional-dependencies]
@@ -29,3 +34,4 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
+markers = ["slow: uses the real local embedding model (downloads it once)"]

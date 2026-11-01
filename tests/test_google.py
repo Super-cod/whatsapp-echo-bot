@@ -104,6 +104,6 @@ async def test_not_connected_message(tmp_path):
     try:
         ctx = s.context(s.registry.by_phone(OWNER))
         out = await s.tools.get("calendar_list").run(ctx)
-        assert out.startswith("Error: Google isn't connected") and "/connect/google" in out
+        assert out.startswith("Error: Google isn't connected") and "connect_account" in out
     finally:
         await s.stop()

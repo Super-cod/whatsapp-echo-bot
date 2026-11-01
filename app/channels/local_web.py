@@ -27,11 +27,12 @@ class LocalChannel(Channel):
         self.sockets: dict[str, set[WebSocket]] = {}
         self.sent: list[dict] = []  # everything sent, handy for tests and the CLI history
 
-    async def _push(self, to: str, event: dict):
+    async def _push(self, to: str, event: dict, record: bool = True):
         to = normalize_phone(to)
         event = {"to": to, **event}
-        self.sent.append(event)
-        del self.sent[:-500]
+        if record:
+            self.sent.append(event)
+            del self.sent[:-500]
         for ws in list(self.sockets.get(to, ())):
             try:
                 await ws.send_text(json.dumps(event))
@@ -56,6 +57,21 @@ class LocalChannel(Channel):
     async def send_image(self, to, path: Path, caption=""):
         data = base64.b64encode(Path(path).read_bytes()).decode()
         await self._push(to, {"type": "image", "caption": caption, "data_url": f"data:image/png;base64,{data}"})
+
+    async def send_document(self, to, path: Path, caption="", filename=None):
+        import mimetypes
+        path = Path(path)
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        data = base64.b64encode(path.read_bytes()).decode()
+        mid = "local-out-" + uuid.uuid4().hex[:12]
+        await self._push(to, {"type": "document", "message_id": mid, "filename": filename or path.name,
+                              "caption": caption, "data_url": f"data:{mime};base64,{data}"})
+        return mid
+
+    async def show(self, to: str, event: dict):
+        """Mirror another channel's chat (WhatsApp) into an open /chat page. Nothing happens if none is open."""
+        if self.sockets.get(normalize_phone(to)):
+            await self._push(to, {**event, "via": "whatsapp"}, record=False)
 
     def texts_to(self, to: str) -> list[str]:
         to = normalize_phone(to)
@@ -103,8 +119,11 @@ def build_router(services) -> APIRouter:
         db = services.registry.db
         return {
             "customers": [{"id": c.id, "name": c.name, "phone": c.phone_e164, "status": c.status,
+                           "profile": c.settings.get("profile"),
                            "last_inbound_at": c.last_inbound_at, "last_channel": c.last_channel}
                           for c in services.registry.list_customers(active_only=False)],
+            "signups_in_progress": [dict(r) for r in db.execute(
+                "SELECT phone_e164, step, started_at FROM signups ORDER BY started_at DESC LIMIT 20")],
             "jobs": {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) n FROM jobs GROUP BY status")},
             "recent_failures": [dict(r) for r in db.execute(
                 "SELECT id, customer_id, kind, error, updated_at FROM jobs WHERE status='failed' ORDER BY id DESC LIMIT 10")],
@@ -233,24 +252,32 @@ async function loadCustomers() {
   who.innerHTML = list.map(c => `<option value="${c.phone}">${c.name} (${c.phone})</option>`).join('');
   if (!list.length) statusEl.textContent = 'no customers yet – run scripts/add_customer.py'; else connect();
 }
+let gen = 0, retryTimer = null;
 async function connect() {
+  const my = ++gen; clearTimeout(retryTimer);
   if (ws) ws.close();
-  log.innerHTML = '';
+  log.innerHTML = ''; hideTyping();
   const phone = who.value;
   const h = await fetch(`/chat/api/history?token=${encodeURIComponent(token)}&phone=${encodeURIComponent(phone)}`);
   if (h.ok) for (const m of await h.json()) { const b = add(m.role === 'user' ? 'me' : 'them', m.content); if (m.role === 'user') ticks(b, true); track(b, m.channel_message_id); }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/chat/ws?token=${encodeURIComponent(token)}&phone=${encodeURIComponent(phone)}`);
-  ws.onopen = () => statusEl.textContent = 'connected';
-  ws.onclose = () => statusEl.textContent = 'disconnected';
+  ws.onopen = () => statusEl.textContent = 'live';
+  ws.onclose = () => {
+    if (my !== gen) return;  // we switched chats on purpose
+    statusEl.textContent = 'reconnecting…';
+    if (document.visibilityState === 'visible') retryTimer = setTimeout(connect, 2000);
+  };
   ws.onmessage = ev => {
     const e = JSON.parse(ev.data);
-    if (['text', 'buttons', 'image', 'system'].includes(e.type)) hideTyping();
+    if (['text', 'buttons', 'image', 'document', 'system'].includes(e.type)) hideTyping();
     if (e.type === 'ack') { if (pending[e.client_id]) { track(pending[e.client_id], e.message_id); ticks(bubbles[e.message_id], false); delete pending[e.client_id]; } }
     else if (e.type === 'read') { ticks(bubbles[e.message_id], true); if (e.typing) showTyping(); }
     else if (e.type === 'text') track(add('them', e.text, e.reply_to && bubbles[e.reply_to]), e.message_id);
     else if (e.type === 'system') add('sys', e.text);
+    else if (e.type === 'incoming') { const b = add('me', e.text); ticks(b, false); track(b, e.message_id); }
     else if (e.type === 'reaction') react(e.message_id, e.emoji);
+    else if (e.type === 'document') { const b = add('them', e.caption || ''); const a = document.createElement('a'); a.href = e.data_url; a.download = e.filename; a.textContent = '📎 ' + e.filename; a.style.display = 'block'; b.appendChild(a); }
     else if (e.type === 'image') { const b = add('them', e.caption || ''); const i = document.createElement('img'); i.className = 'shot'; i.src = e.data_url; b.appendChild(i); }
     else if (e.type === 'buttons') {
       const b = add('them', e.text); const row = document.createElement('div'); row.className = 'btns';
@@ -269,5 +296,9 @@ function send(obj, label) {
 document.getElementById('replyx').onclick = cancelReply;
 document.getElementById('f').onsubmit = ev => { ev.preventDefault(); const t = document.getElementById('t'); if (!t.value.trim() || !ws || ws.readyState !== 1) return; send({type: 'text', text: t.value}, t.value); t.value = ''; };
 who.onchange = connect;
+// Live while the page is open; when it's in the background and the connection drops, catch up on return.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && who.value && (!ws || ws.readyState > 1)) connect();
+});
 loadCustomers();
 </script></body></html>"""

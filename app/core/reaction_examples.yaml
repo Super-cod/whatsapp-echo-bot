@@ -1,0 +1,385 @@
+# Example messages for the local reaction picker (app/core/reaction_picker.py).
+# Each class maps to one emoji; "serious" maps to none and BLOCKS any reaction when it wins.
+# Casual English / Hindi / Hinglish the way people actually type. No task requests here
+# ("book a ticket", "check my email"): those must not look like any class.
+# Editing this file rebuilds the embedding cache automatically.
+
+emojis:
+  funny: "😂"
+  oops: "😅"
+  love: "❤️"
+  thanks: "🙏"
+  celebrate: "🎉"
+  impressive: "🔥"
+  encourage: "💪"
+  surprise: "😮"
+  sad_light: "😢"
+  greet: "👋"
+  serious: null
+
+# A class can demand a higher score than REACTION_THRESHOLD. Short greetings sit close to any short
+# random text ("Oh!", gibberish, slang), so 👋 only goes on clear greetings.
+min_score:
+  greet: 0.92
+
+examples:
+  funny:
+    - haha bhai kya joke tha
+    - lol mast
+    - hahahaha I can't stop laughing
+    - lmao that's hilarious
+    - 😂😂😂
+    - bhai tu toh comedian nikla
+    - hahaha pagal hai kya
+    - that's so funny man
+    - rofl
+    - ye sun ke hasi nahi ruk rahi
+    - lol my friend fell asleep in the exam hall
+    - bro you're too funny
+    - hehe sahi pakde hain
+    - my cat just knocked my coffee onto my dog lol
+    - haha classic
+    - kya bakwaas joke hai par hasi aa gayi
+    - 🤣🤣 dead
+    - lol teacher ne khud galat answer likha board pe
+    - hahaha mummy ne mera meme dekh liya
+    - ded 💀 that's too good
+    - hahaha ye toh kamaal ka joke tha
+    - lol pet dard ho gaya hass hass ke
+    - bahut funny hai ye
+    - kya mast joke maara
+    - hasi nahi ruk rahi yaar
+    - lmao bro what is this
+    - ye dekh ke hass pada main
+    - hahaha bilkul sahi
+    - that meme killed me
+    - 😂😂 ye toh legendary hai
+    - lol he actually said that
+    - itna hasaya tune
+
+  oops:
+    - galti se bhej diya
+    - oops wrong chat
+    - sorry wrong message
+    - arre yaar typo ho gaya
+    - haha my bad
+    - I forgot again 🤦
+    - oh no I sent that to my boss by mistake
+    - lol I locked myself out of my room
+    - oops ignore that
+    - sorry autocorrect ne kuch aur likh diya
+    - main bhool gaya tha, sorry
+    - accidentally replied all on the class email
+    - I burnt the maggi again
+    - galat bande ko message chala gaya
+    - woops, didn't mean to send that
+    - meri galti hai yaar
+    - I wore two different socks to college today
+    - forgot my charger at home again
+    - sorry galti ho gayi
+    - galat jagah bhej diya message
+    - oops typo tha
+    - ignore karo, galti se gaya
+    - my bad, wrong person
+    - arre bhool gaya main phir se
+    - oh no I deleted it by mistake
+    - phone hi ghar pe chhod aaya
+    - sorry double message ho gaya
+    - wrong group mein bhej diya
+
+  love:
+    - you're the best
+    - love you yaar
+    - tu sabse best hai
+    - you're amazing, seriously
+    - I love talking to you
+    - you're so sweet
+    - kitna pyaara assistant hai
+    - you make my day better
+    - best bot ever ❤️
+    - love you bro
+    - you always get me
+    - aap bahut acche ho
+    - you're my favourite
+    - tumhare bina kya hota mera
+    - ❤️❤️
+    - so glad I have you
+    - you're a gem
+    - tu bahut pyaara hai
+    - you're the sweetest
+    - you're awesome
+    - love it, you're great
+    - mujhe tum bahut pasand ho
+    - tu kitna accha hai yaar
+    - you're a legend
+    - love this so much
+    - tum best ho
+    - you're simply the best
+
+  thanks:
+    - thank you so much
+    - thank you so much yaar
+    - thanks a lot
+    - bahut help hui
+    - shukriya
+    - dhanyavaad
+    - thanks bro, that really helped
+    - thank you, life saver
+    - thanks yaar, sorted
+    - thx
+    - many thanks
+    - thanks for remembering
+    - really appreciate it
+    - aapka bahut bahut dhanyavaad
+    - thank uu
+    - thanks a ton, you saved me
+    - thanks for the help today
+    - ok thanks
+    - thanks 🙏
+    - thanks man
+    - thanks bhai
+    - thank you ji
+    - dhanyawad
+    - bahut shukriya
+    - thank you, kaam ho gaya
+    - thanks for helping
+    - tysm
+    - shukriya bhai
+    - thanks a lot yaar, bahut help hui
+
+  celebrate:
+    - got the job!
+    - bro I got the job!!
+    - finally got the offer letter!!
+    - exam clear ho gaya
+    - I passed!
+    - selected ho gaya
+    - got into the college I wanted
+    - we won the match!!
+    - it's my birthday today
+    - promotion mil gaya
+    - shortlisted for the final round!!
+    - my sister got engaged
+    - I cleared the interview
+    - result aa gaya, first class!
+    - finally graduated 🎓
+    - we got the flat!
+    - mera visa approve ho gaya
+    - I topped the class
+    - placement ho gayi
+    - main select ho gaya!!
+    - offer mil gaya!!
+    - naukri lag gayi
+    - I got selected!
+    - I got the offer!!
+    - exam pass kar liya
+    - got my driving licence today
+    - happy birthday to me
+    - aaj meri anniversary hai
+    - rank 1 aayi
+    - we got engaged!
+    - interview clear ho gaya
+    - result aa gaya, pass ho gaya!!
+
+  impressive:
+    - I ran 10k today
+    - new bike le li
+    - just bought my first car
+    - I built my own website
+    - did 50 pushups straight
+    - solved 500 leetcode questions
+    - finished the whole book in one day
+    - cooked biryani for the first time and it was perfect
+    - deadlift 100kg today
+    - made my first app
+    - I learnt to swim this summer
+    - completed a 100 day coding streak
+    - started my own small business
+    - my startup got its first customer
+    - painted this whole wall myself
+    - climbed the trek in 4 hours
+    - mera YouTube channel 1k subs pe aa gaya
+    - lost 8 kg in 3 months
+    - finished my first half marathon
+    - aaj 20 km daud ke aaya
+    - khud ka app bana diya maine
+    - built a robot for the college fest
+    - maine 30 din tak roz gym kiya
+    - I scored 98 in maths
+    - aaj 50 km cycling ki
+    - poora project ek raat mein khatam kiya
+    - I cooked dinner for 20 people
+    - mera blog 10k views cross kar gaya
+
+  encourage:
+    - interview kal hai
+    - I have my interview tomorrow, nervous
+    - starting gym from Monday
+    - exam tomorrow, scared
+    - I'm going to learn DSA properly this time
+    - presentation hai kal, darr lag raha hai
+    - first day at the new job tomorrow
+    - trying for the third time, hope it works
+    - final round tomorrow
+    - I'm going to quit junk food from today
+    - preparing for CAT, it's tough
+    - kal se padhai shuru, pakka
+    - nervous about my driving test
+    - going to apply to 20 companies this week
+    - bas ek aur try karunga
+    - I start my marathon training today
+    - tomorrow is the big day
+    - thoda nervous hoon yaar
+    - bahut tension ho rahi hai kal ke test ki
+    - kal exam hai, bahut darr lag raha
+    - interview tomorrow, wish me luck
+    - wish me luck
+    - aaj se gym join kar raha hoon
+    - kal mera interview hai
+    - pehli baar stage pe bolna hai kal
+    - nervous hoon kal ke result ke liye
+    - this time I'll crack it
+    - aaj se diet start
+    - kal se roz padhunga
+
+  surprise:
+    - he quit just like that?!
+    - wait what, really?
+    - no way!
+    - seriously?? they cancelled it?
+    - kya baat kar rahe ho, sach mein?
+    - omg she's moving to Canada?
+    - I didn't expect that at all
+    - bhai ye toh shocking hai
+    - wait he's 40?? he looks 25
+    - whaaat
+    - they broke up already?
+    - itna sasta? unbelievable
+    - he got married and didn't tell anyone
+    - arre aisa kaise ho gaya
+    - the shop closed overnight?
+    - 😮 no way
+    - kya sach mein??
+    - what? seriously?
+    - really?? no way
+    - ye kaise hua yaar
+    - sach bol raha hai?
+    - kya baat hai, mujhe toh pata hi nahi tha
+    - wait what happened
+    - bhai ye toh unexpected tha
+    - omg really?
+    - itni jaldi? kaise?
+
+  sad_light:
+    - didn't get selected
+    - match haar gaye
+    - missed the bus by a minute
+    - my favourite cafe shut down
+    - rejected again
+    - trip cancel ho gaya
+    - my phone screen cracked
+    - didn't get the internship
+    - concert tickets sold out before I could buy
+    - rain ruined our picnic
+    - plan cancel ho gaya yaar
+    - lost the match in the last over
+    - my order got cancelled
+    - marks thode kam aaye
+    - couldn't make it to the finals
+    - feeling a bit meh today
+    - Accenture ne reject kar diya
+    - got rejected in two interviews
+    - interview clear nahi hua
+    - reject ho gaya
+    - select nahi hua yaar
+    - didn't get the job
+    - flight cancel ho gayi
+    - aaj ka plan flop ho gaya
+    - match haar gaye yaar
+    - offer nahi mila
+    - mood thoda off hai aaj
+    - result accha nahi aaya
+    - meri train chhoot gayi
+    - my laptop stopped working
+
+  greet:
+    - hello
+    - hi
+    - hey there
+    - good morning
+    - gm
+    - good night
+    - gn
+    - bye
+    - see you tomorrow
+    - namaste
+    - hii
+    - hey!
+    - good evening
+    - chal bye
+    - shubh ratri
+    - kaise ho
+    - ttyl, gotta go
+    - hello bhai
+    - good morning bhai
+    - good morning ji
+    - hello ji
+    - hi bhai
+    - good night yaar
+    - gn bhai
+    - suprabhat
+    - hey bro
+    - good afternoon
+    - chalo bye
+
+  serious:
+    - papa hospital mein admit hain
+    - my mom is in the ICU
+    - my grandfather passed away
+    - dadi nahi rahi
+    - my friend died in an accident
+    - I had an accident on the way home
+    - bike accident ho gaya
+    - I lost my job today
+    - company ne layoff kar diya
+    - I'm in a lot of debt
+    - loan ki EMI nahi bhar pa raha
+    - I don't have money for rent
+    - police came to my house
+    - got arrested
+    - there's a court case against my family
+    - my girlfriend broke up with me
+    - we got divorced
+    - I feel really low
+    - I'm so depressed
+    - I don't want to live anymore
+    - everything feels hopeless
+    - mujhe bahut akela lag raha hai
+    - kuch accha nahi lag raha, sab khatam sa lag raha hai
+    - I'm having a panic attack
+    - my dog died this morning
+    - doctor said it might be cancer
+    - bhai ki tabiyat bahut kharab hai
+    - fire broke out in our building
+    - someone stole my wallet and phone
+    - I got scammed and lost all my savings
+    - my parents are fighting all the time
+    - I failed and I don't know what to do with my life
+    - I can't stop crying
+    - I'm scared, I think someone is following me
+    - funeral is tomorrow
+    - mummy ki tabiyat bahut kharab hai
+    - papa ko heart attack aaya
+    - mere chacha guzar gaye
+    - my uncle passed away
+    - naukri chali gayi meri
+    - job se nikaal diya
+    - ghar ka kiraya dene ke paise nahi hain
+    - bahut pareshaan hoon, kuch samajh nahi aa raha
+    - mujhe jeene ka mann nahi karta
+    - accident ho gaya mera
+    - hospital mein hoon abhi
+    - ghar mein chori ho gayi
+    - bahut depressed feel ho raha hai
+    - mere dost ki death ho gayi
+    - nani ICU mein hai

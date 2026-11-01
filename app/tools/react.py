@@ -1,22 +1,38 @@
-from app.tools.base import Tool
+"""Work reactions on the user's message: 👀 while the agent looks something up, 👍 while it does something.
+
+Feeling reactions (😂 🙏 🎉 …) come from app/core/reaction_picker.py, not from the model.
+A message gets at most one reaction: whoever claims messages.reaction first wins.
+"""
 
 
-class ReactToMessage(Tool):
-    name = "react_to_message"
-    description = ("React to the user's latest message with one emoji, like a friend on WhatsApp: 👀 when they ask "
-                   "you to search/look something up, 👍 when they ask you to do or check something, 😂 ❤️ 🙏 🎉 😢 😮 "
-                   "for jokes, thanks and news. Call it in your first step, alongside your other tool calls.")
-    parameters = {"type": "object", "properties": {"emoji": {"type": "string", "description": "One emoji, e.g. 😂 ❤️ 👍 🙏 🎉 😮 😢"}},
-                  "required": ["emoji"]}
-    risk = "read"
+async def send_reaction(ctx, emoji: str) -> bool:
+    """React to the message this task is answering, at most once, and remember it."""
+    channel = ctx.services.channels.get(ctx.extra.get("channel"))
+    message_id = ctx.extra.get("message_id")
+    if not channel or not message_id or ctx.extra.get("reacted"):
+        return False
+    ctx.extra["reacted"] = emoji
+    claimed = ctx.db.execute("UPDATE messages SET reaction = ? WHERE role = 'user' AND channel_message_id = ? "
+                             "AND reaction IS NULL", (emoji, message_id)).rowcount
+    if not claimed:
+        return False  # it already has one (e.g. a feeling reaction)
+    await channel.send_reaction(ctx.phone, message_id, emoji)
+    return True
 
-    async def run(self, ctx, emoji):
-        emoji = (emoji or "").strip()
-        if not emoji or len(emoji) > 8 or any(ch.isalnum() for ch in emoji):
-            return "Error: give exactly one emoji."
-        channel = ctx.services.channels.get(ctx.extra.get("channel"))
-        message_id = ctx.extra.get("message_id")
-        if not channel or not message_id:
-            return "Error: there's no message to react to here."
-        await channel.send_reaction(ctx.phone, message_id, emoji)
-        return f"Reacted {emoji}."
+
+# Reactions that come from what the agent actually does, like a person going "👀 looking…" or "👍 on it".
+LOOKING = {"web_search", "web_fetch", "browser_open", "browser_read", "flight_status", "gmail_search", "gmail_read",
+           "drive_search", "drive_read", "calendar_list", "tasks_list", "read_my_file"}
+QUIET = {"save_fact", "forget_fact", "list_my_files", "list_reminders", "search_notes",
+         "browser_back", "browser_close", "browser_press", "browser_screenshot", "browser_show_user", "ask_for_code"}
+
+
+def work_reaction(tool, risk: str) -> str | None:
+    """👀 for searching / looking something up, 👍 for doing something, nothing for bookkeeping."""
+    if tool.name in QUIET:
+        return None
+    if tool.name in LOOKING or (risk == "read" and tool.external):
+        return "👀"
+    if risk in ("low", "high"):
+        return "👍"
+    return None

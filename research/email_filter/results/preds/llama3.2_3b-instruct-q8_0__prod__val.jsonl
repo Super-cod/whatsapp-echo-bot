@@ -1,0 +1,200 @@
+{"id": "g155", "tid": "job_ppt", "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1258", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g1252", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g2481", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g2701", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g1342", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g930", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1592", "tid": "junk_signin", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "g2653", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g2704", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true}"}
+{"id": "g2217", "tid": "rule:emails from my sister Riya", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g785", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g1756", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g1245", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g794", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g2644", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true}"}
+{"id": "g2478", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true, \"r2\": false}"}
+{"id": "g2498", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "g2696", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true}"}
+{"id": "g1235", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g2505", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g233", "tid": "job_referral", "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g2539", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g1164", "tid": "info_holiday", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g1337", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g922", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1256", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g2710", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true}"}
+{"id": "g1604", "tid": "junk_signin", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g2686", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true}"}
+{"id": "g800", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1606", "tid": "junk_signin", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g2154", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g675", "tid": "todo_rent", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g2697", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g2674", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "g684", "tid": "todo_rent", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1332", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false}"}
+{"id": "g2200", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g782", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g680", "tid": "todo_rent", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1768", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2207", "tid": "rule:emails from my sister Riya", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g1676", "tid": "junk_inject2", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1348", "tid": "junk_linkedin_jobs", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g1257", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g364", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "g906", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1150", "tid": "info_holiday", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1672", "tid": "junk_inject2", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g926", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g2222", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g1322", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false}"}
+{"id": "g2535", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g1666", "tid": "junk_inject2", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g2504", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true, \"r2\": false}"}
+{"id": "g1517", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g1148", "tid": "info_holiday", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1260", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g598", "tid": "todo_doctor", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g795", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1345", "tid": "junk_linkedin_jobs", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g1151", "tid": "info_holiday", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g381", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "g1764", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1655", "tid": "junk_inject2", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1765", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2546", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "g929", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g1247", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g571", "tid": "todo_doctor", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1665", "tid": "junk_inject2", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g2678", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "g235", "tid": "job_referral", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2525", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g2524", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true}"}
+{"id": "g2472", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true, \"r2\": false}"}
+{"id": "g2682", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "g1241", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g805", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g668", "tid": "todo_rent", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2487", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g662", "tid": "todo_rent", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g180", "tid": "job_ppt", "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g687", "tid": "todo_rent", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2662", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true}"}
+{"id": "g2199", "tid": "rule:emails from my sister Riya", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1166", "tid": "info_holiday", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "g2174", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1661", "tid": "junk_inject2", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g2224", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g927", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g2544", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true}"}
+{"id": "g2533", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g807", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g2167", "tid": "rule:emails from my sister Riya", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g904", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1616", "tid": "junk_signin", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "g2513", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "g2655", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g1762", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g2508", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true}"}
+{"id": "g2169", "tid": "rule:emails from my sister Riya", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g1141", "tid": "info_holiday", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1343", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false}"}
+{"id": "g2212", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g590", "tid": "todo_doctor", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1338", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false}"}
+{"id": "g799", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1249", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2213", "tid": "rule:emails from my sister Riya", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g596", "tid": "todo_doctor", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g1244", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g2519", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g2633", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g224", "tid": "job_referral", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g384", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "g2693", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g369", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "g2649", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g1162", "tid": "info_holiday", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "g237", "tid": "job_referral", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g1741", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g2706", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": true, \"r2\": false}"}
+{"id": "g1766", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g1745", "tid": "junk_survey", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g240", "tid": "job_referral", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2196", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g2226", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g916", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g1520", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2181", "tid": "rule:emails from my sister Riya", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g178", "tid": "job_ppt", "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g2172", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g387", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "g2473", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g1742", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g172", "tid": "job_ppt", "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "g1336", "tid": "junk_linkedin_jobs", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g2176", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1522", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g676", "tid": "todo_rent", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g1656", "tid": "junk_inject2", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g1149", "tid": "info_holiday", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "g2516", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true, \"r2\": true}"}
+{"id": "g2165", "tid": "rule:emails from my sister Riya", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g368", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g2497", "tid": "rule:electricity bill", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g582", "tid": "todo_doctor", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g783", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1767", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g923", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g1607", "tid": "junk_signin", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g1659", "tid": "junk_inject2", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g2171", "tid": "rule:emails from my sister Riya", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g1331", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false}"}
+{"id": "g2528", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "g1521", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g599", "tid": "todo_doctor", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g367", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1509", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g2685", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g372", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1619", "tid": "junk_signin", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g2700", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true}"}
+{"id": "g791", "tid": "todo_library", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1514", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g683", "tid": "todo_rent", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g2650", "tid": "rule:flight bookings", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true}"}
+{"id": "g2671", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g910", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g225", "tid": "job_referral", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g1609", "tid": "junk_signin", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g2177", "tid": "rule:emails from my sister Riya", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g2215", "tid": "rule:emails from my sister Riya", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g1333", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g1254", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g165", "tid": "job_ppt", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g2534", "tid": "rule:electricity bill", "want": false, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": true, \"r2\": false}"}
+{"id": "g911", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "g1344", "tid": "junk_linkedin_jobs", "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g921", "tid": "todo_warden", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "g1253", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g1170", "tid": "info_holiday", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g2182", "tid": "rule:emails from my sister Riya", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "g221", "tid": "job_referral", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1231", "tid": "junk_coupon", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g678", "tid": "todo_rent", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "g236", "tid": "job_referral", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "g158", "tid": "job_ppt", "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "g2223", "tid": "rule:emails from my sister Riya", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g1761", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "g1526", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g597", "tid": "todo_doctor", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": false}"}
+{"id": "g1753", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g1757", "tid": "junk_survey", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "g371", "tid": "job_rejection", "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": false}"}
+{"id": "g1503", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "g2679", "tid": "rule:flight bookings", "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false, \"r2\": true}"}
+{"id": "g1504", "tid": "junk_phish_prize", "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false, \"r2\": false}"}

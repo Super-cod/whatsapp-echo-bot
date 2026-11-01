@@ -1,9 +1,8 @@
-"""Google Calendar tools. Hidden from the model unless Google OAuth is configured."""
+"""Google Calendar tools. Only shown to users who connected Calendar (see connect_account)."""
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from app.core.google_auth import GoogleClient, GoogleNotConnected
-from app.tools.base import Tool
+from app.core.google_auth import GoogleTool
 
 API = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
@@ -42,17 +41,8 @@ def _event_body(tz, summary=None, start=None, end=None, description=None, locati
     return body
 
 
-class _Cal(Tool):
-    timeout = 45
-
-    def available(self, settings):
-        return settings.google_configured
-
-    async def run(self, ctx, **kw):
-        try:
-            return await self.call(ctx, GoogleClient(ctx), **kw)
-        except GoogleNotConnected as e:
-            return f"Error: {e}"
+class _Cal(GoogleTool):
+    needs = "calendar"
 
     async def risk_for(self, ctx, args):
         # Inviting other people sends them a message, so that needs approval.

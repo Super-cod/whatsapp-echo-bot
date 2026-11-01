@@ -82,7 +82,7 @@ async def test_step_limit_stops_cleanly(tmp_path):
     s = await run_one(tmp_path, lambda m, t: call("list_reminders"), max_steps=3)
     try:
         reply = s.channels["local"].texts_to(OWNER)[-1]
-        assert "step limit (3 steps)" in reply
+        assert "taking too long" in reply and "step" not in reply.replace("steps?", "")
         assert len(s.llm.calls) == 3
         reactions = [e["emoji"] for e in s.channels["local"].sent if e["type"] == "reaction"]
         assert reactions[-1] == "❌"
@@ -93,7 +93,7 @@ async def test_step_limit_stops_cleanly(tmp_path):
 async def test_cost_limit_stops_cleanly(tmp_path):
     s = await run_one(tmp_path, lambda m, t: call("list_reminders"), max_cost_per_task=0.0025)
     try:
-        assert "cost limit" in s.channels["local"].texts_to(OWNER)[-1]
+        assert "usage limit" in s.channels["local"].texts_to(OWNER)[-1]
         assert len(s.llm.calls) == 3  # 0.001 per call; stops once 0.003 >= 0.0025
     finally:
         await s.stop()
@@ -140,3 +140,17 @@ async def test_web_search_falls_back_and_explains(monkeypatch, tmp_path):
     ctx = SimpleNamespace(services=SimpleNamespace(settings=make_settings(tmp_path, search_provider="tavily", search_api_key="k")))
     out = await ws.WebSearch().run(ctx, query="x")
     assert calls == ["tavily", "duckduckgo"] and "https://example.com" in out
+
+
+def test_nat64_addresses_are_judged_by_the_ipv4_inside():
+    """Indian ISPs (Jio/Airtel) hand out NAT64 addresses; a public site behind one must not be refused,
+    while NAT64-wrapped private addresses stay blocked."""
+    import ipaddress
+    from app.tools._web import is_public_ip
+    ok = lambda a: is_public_ip(ipaddress.ip_address(a))
+    assert ok("64:ff9b::6c9e:fb09")          # = 108.158.251.9 (indianexpress.com)
+    assert ok("108.158.251.9") and ok("2606:4700::1")
+    assert not ok("64:ff9b::c0a8:101")        # = 192.168.1.1
+    assert not ok("64:ff9b::7f00:1")          # = 127.0.0.1
+    assert not ok("::ffff:10.0.0.1") and not ok("::1") and not ok("fe80::1") and not ok("10.1.2.3")
+    assert not ok("169.254.169.254")          # cloud metadata address

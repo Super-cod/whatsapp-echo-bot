@@ -1,10 +1,9 @@
-"""Gmail tools. Hidden from the model unless Google OAuth is configured."""
+"""Gmail tools. Only shown to users who connected Gmail (see connect_account)."""
 import base64
 from email.message import EmailMessage
 
-from app.core.google_auth import GoogleClient, GoogleNotConnected
+from app.core.google_auth import GoogleTool
 from app.tools._web import html_to_text
-from app.tools.base import Tool
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 
@@ -45,17 +44,8 @@ def _body(part) -> str:
     return html_to_text("\n".join(htm))[1] if htm else ""
 
 
-class _Gmail(Tool):
-    timeout = 45
-
-    def available(self, settings):
-        return settings.google_configured
-
-    async def run(self, ctx, **kw):
-        try:
-            return await self.call(GoogleClient(ctx), **kw)
-        except GoogleNotConnected as e:
-            return f"Error: {e}"
+class _Gmail(GoogleTool):
+    needs = "gmail"
 
 
 class GmailSearch(_Gmail):
@@ -66,7 +56,7 @@ class GmailSearch(_Gmail):
     risk = "read"
     external = True
 
-    async def call(self, g, query, max_results=10):
+    async def call(self, ctx, g, query, max_results=10):
         res = await g.request("GET", f"{API}/messages", params={"q": query, "maxResults": min(int(max_results), 25)})
         out = []
         for m in res.get("messages", []):
@@ -84,7 +74,7 @@ class GmailRead(_Gmail):
     risk = "read"
     external = True
 
-    async def call(self, g, message_id):
+    async def call(self, ctx, g, message_id):
         m = await g.request("GET", f"{API}/messages/{message_id}", params={"format": "full"})
         return (f"From: {_header(m, 'From')}\nTo: {_header(m, 'To')}\nDate: {_header(m, 'Date')}\n"
                 f"Subject: {_header(m, 'Subject')}\n\n{_body(m.get('payload', {}))[:10000]}")
@@ -98,7 +88,7 @@ class GmailDraft(_Gmail):
                   "required": ["to", "subject", "body"]}
     risk = "low"
 
-    async def call(self, g, to, subject, body, cc=None):
+    async def call(self, ctx, g, to, subject, body, cc=None):
         d = await g.request("POST", f"{API}/drafts", json={"message": {"raw": _raw(to, subject, body, cc)}})
         return f"Draft created (id {d.get('id')}) to {to}: {subject}"
 
@@ -112,7 +102,7 @@ class GmailSend(_Gmail):
     parameters = GmailDraft.parameters
     risk = "high"
 
-    async def call(self, g, to, subject, body, cc=None):
+    async def call(self, ctx, g, to, subject, body, cc=None):
         m = await g.request("POST", f"{API}/messages/send", json={"raw": _raw(to, subject, body, cc)})
         return f"Email sent (id {m.get('id')}) to {to}: {subject}"
 

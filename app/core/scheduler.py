@@ -40,6 +40,8 @@ class Scheduler:
             ctx = self.s.context(customer)
             await self._fire_reminders(customer, ctx)
             await self._expire_approvals(customer, ctx)
+        if getattr(self.s, "email_watch", None):
+            await self.s.email_watch.tick()  # starts background checks; never waits for Gmail here
 
     async def _fire_reminders(self, customer, ctx):
         due = ctx.db.all("SELECT * FROM reminders WHERE status = 'active' AND due_at <= ?", (now_iso(),))

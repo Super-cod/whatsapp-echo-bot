@@ -5,6 +5,8 @@ r"""One command for everything: the agent, the public tunnel and your MCP server
     .\agent stop         stop everything
     .\agent restart      stop, then start in the background (use after changing code or .env)
     .\agent status       is it running? shows your links
+    .\agent sandbox-build   build the per-user sandbox image (once; needs Docker Desktop running)
+    .\agent sandboxes       list users' sandbox containers
 
 (agent.bat on Windows, ./agent.sh on Linux/macOS; both just run `python agent.py ...`.)
 Crashed parts restart by themselves. To also start at boot, install the service (README section 6).
@@ -46,18 +48,35 @@ def our_processes(port: int) -> list[tuple[int, str]]:
     """PIDs of everything this project started: runner, agent, tunnel script, cloudflared/ngrok."""
     markers = ["scripts/run_service.py", "scripts\\run_service.py", "uvicorn app.main:app",
                "start_tunnel.py", "tunnel --no-autoupdate run", f"localhost:{port}", f"http {port}"]
+    import re
+    # `.\agent` left running in another window: `python agent.py` with no command, or run/start/fg.
+    foreground = re.compile(r"agent\.py\"?\s*(run|start|fg)?\s*$", re.IGNORECASE)
     me = os.getpid()
     rows = []
     if sys.platform == "win32":
         ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine } | "
-              "ForEach-Object { \"$($_.ProcessId)`t$($_.Name)`t$($_.CommandLine)\" }")
+              "ForEach-Object { \"$($_.ProcessId)`t$($_.ParentProcessId)`t$($_.Name)`t$($_.CommandLine)\" }")
         out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
                              encoding="utf-8", errors="replace").stdout
+        procs = {}
         for line in out.splitlines():
-            pid, name, cmd = (line.split("\t", 2) + ["", ""])[:3]
-            if pid.isdigit() and int(pid) != me and name.lower() in ("python.exe", "pythonw.exe", "cloudflared.exe", "ngrok.exe") \
-                    and any(m in cmd for m in markers):
-                rows.append((int(pid), cmd))
+            pid, ppid, name, cmd = (line.split("\t", 3) + ["", "", ""])[:4]
+            if pid.isdigit():
+                procs[int(pid)] = (int(ppid) if ppid.isdigit() else 0, name.lower(), cmd)
+        mine, p = set(), me  # this command and the launcher(s) that started it
+        while p in procs and p not in mine:
+            mine.add(p)
+            p = procs[p][0]
+        root = str(ROOT).lower()
+
+        def ours(pid, cmd):  # this project's agent.py, even when started as a bare `python agent.py`
+            return root in cmd.lower() or any(pp == pid and root in c.lower() for pp, _, c in procs.values())
+
+        for pid, (_, name, cmd) in procs.items():
+            if pid in mine or name not in ("python.exe", "pythonw.exe", "cloudflared.exe", "ngrok.exe"):
+                continue
+            if any(m in cmd for m in markers) or (foreground.search(cmd.strip()) and ours(pid, cmd)):
+                rows.append((pid, cmd))
     else:
         out = subprocess.run(["ps", "-eo", "pid=,args="], capture_output=True, text=True).stdout
         for line in out.splitlines():
@@ -68,16 +87,31 @@ def our_processes(port: int) -> list[tuple[int, str]]:
 
 
 def stop(s) -> int:
-    procs = our_processes(s.port)
-    for pid, _ in procs:
-        if sys.platform == "win32":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
-        else:
-            subprocess.run(["kill", str(pid)], capture_output=True)
+    procs = []
+    for _ in range(3):  # again, in case a runner restarted its agent while we were stopping it
+        found = our_processes(s.port)
+        if not found:
+            break
+        procs += found
+        for pid, _ in found:
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+            else:
+                subprocess.run(["kill", str(pid)], capture_output=True)
+        time.sleep(1)
     for _ in range(20):
         if health(s.port) is None:
             break
         time.sleep(0.5)
+    # Per-user sandbox containers (the agent is force-stopped, so it can't stop them itself).
+    try:
+        ids = subprocess.run(["docker", "ps", "-q", "--filter", "label=personal-agent-sandbox"],
+                             capture_output=True, text=True, timeout=20).stdout.split()
+        if ids:
+            subprocess.run(["docker", "stop", "-t", "5", *ids], capture_output=True, timeout=60)
+            print(f"Stopped {len(ids)} user sandbox(es).")
+    except (OSError, subprocess.SubprocessError):
+        pass  # Docker not installed or not running: nothing to stop
     print(f"Stopped ({len(procs)} process(es))." if procs else "Nothing was running.")
     return 0
 
@@ -92,7 +126,8 @@ def links(s, h: dict | None):
           f"WhatsApp: {'ready' if h.get('whatsapp_configured') else 'NOT configured (.env)'}")
     for name, state in (h.get("mcp_servers") or {}).items():
         print(f"     MCP {name}: {state}")
-    print(f"\n  Chat here:     {base}/chat?token={s.admin_token}")
+    print(f"\n  Inbox (all chats): {base}/inbox?token={s.admin_token}")
+    print(f"  Chat here:     {base}/chat?token={s.admin_token}")
     print(f"  History:       {base}/admin/history?phone={quote(s.owner_phone)}&token={s.admin_token}")
     print(f"  Status:        {base}/admin/status?token={s.admin_token}")
     if s.public_base_url.startswith("https://"):
@@ -171,6 +206,14 @@ def main():
     if cmd == "status":
         links(s, health(s.port))
         return 0
+    if cmd == "sandbox-build":
+        print(f"Building the per-user sandbox image {s.sandbox_image} (first time takes a few minutes)…")
+        code = subprocess.call(["docker", "build", "-t", s.sandbox_image, str(ROOT / "sandbox")])
+        print("Done. Now run: .\\agent restart" if code == 0 else "Build failed (is Docker Desktop running?)")
+        return code
+    if cmd == "sandboxes":
+        return subprocess.call(["docker", "ps", "-a", "--filter", "label=personal-agent-sandbox",
+                                "--format", "table {{.Names}}\t{{.Status}}\t{{.RunningFor}}"])
     print(__doc__)
     return 1
 

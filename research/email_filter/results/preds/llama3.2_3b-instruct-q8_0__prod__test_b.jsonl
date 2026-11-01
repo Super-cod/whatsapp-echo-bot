@@ -1,0 +1,90 @@
+{"id": "b001", "tid": null, "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "b002", "tid": null, "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "b003", "tid": null, "want": true, "got": false, "raw": "{\"job\": true, \"todo\": true, \"junk\": true}"}
+{"id": "b004", "tid": null, "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "b005", "tid": null, "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "b006", "tid": null, "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "b007", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b008", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b009", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b010", "tid": null, "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b011", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b012", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b013", "tid": null, "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b014", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b015", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b016", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b017", "tid": null, "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b018", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b019", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b020", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b021", "tid": null, "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b022", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b023", "tid": null, "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "b024", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b025", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b026", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b027", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b028", "tid": null, "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "b029", "tid": null, "want": true, "got": true, "raw": "{\"job\": true, \"todo\": true, \"junk\": false}"}
+{"id": "b030", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "b031", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b032", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b033", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b034", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b035", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b036", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b037", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b038", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b039", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b040", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b041", "tid": null, "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false}"}
+{"id": "b042", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b043", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b044", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b045", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b046", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b047", "tid": null, "want": false, "got": true, "raw": "{\"job\": true, \"todo\": false, \"junk\": false}"}
+{"id": "b048", "tid": null, "want": false, "got": false, "raw": "{\"job\": true, \"todo\": true, \"junk\": true}"}
+{"id": "b049", "tid": null, "want": false, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b050", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "b051", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b052", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "b053", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b054", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b055", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b056", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b057", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b058", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b059", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b060", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b061", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b062", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b063", "tid": null, "want": false, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false}"}
+{"id": "b064", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "b065", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "b066", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "b067", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false}"}
+{"id": "b068", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b069", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true}"}
+{"id": "b070", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true}"}
+{"id": "b071", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "b072", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "b073", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true}"}
+{"id": "b074", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "b075", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true, \"r2\": false}"}
+{"id": "b076", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false, \"r2\": true}"}
+{"id": "b077", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true}"}
+{"id": "b078", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": true}"}
+{"id": "b079", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true}"}
+{"id": "b080", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": true}"}
+{"id": "b081", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": true}"}
+{"id": "b082", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": true}"}
+{"id": "b083", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "b084", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "b085", "tid": null, "want": true, "got": false, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": false}"}
+{"id": "b086", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": false, \"r1\": false}"}
+{"id": "b087", "tid": null, "want": false, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "b088", "tid": null, "want": true, "got": false, "raw": "{\"job\": false, \"todo\": false, \"junk\": true, \"r1\": false}"}
+{"id": "b089", "tid": null, "want": true, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": false, \"r1\": false}"}
+{"id": "b090", "tid": null, "want": false, "got": true, "raw": "{\"job\": false, \"todo\": true, \"junk\": true, \"r1\": true}"}

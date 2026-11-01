@@ -13,6 +13,7 @@ class IncomingMessage:
     button_id: str | None = None  # set when the user tapped a button
     media: list[dict] = field(default_factory=list)  # [{"type": "audio"|"image", "id": ..., "mime": ...}]
     reply_to: str | None = None  # provider id of the message the user swiped to reply to
+    reaction: str | None = None  # set when they reacted to `reply_to` ("" = removed their reaction)
 
 
 class Channel(ABC):
@@ -38,6 +39,10 @@ class Channel(ABC):
 
     async def send_image(self, to: str, path: Path, caption: str = "") -> None:
         await self.send_text(to, f"[image: {path.name}] {caption}".strip())
+
+    async def send_document(self, to: str, path: Path, caption: str = "", filename: str | None = None) -> str | None:
+        """Send a file (PDF, document, photo, video). Returns the provider message id, or None on failure."""
+        return await self.send_text(to, f"[file: {filename or Path(path).name}] {caption}".strip())
 
     async def send_proactive(self, to: str, text: str, last_inbound_at: str | None) -> None:
         """A message we start (reminders). Channels with messaging windows override this."""

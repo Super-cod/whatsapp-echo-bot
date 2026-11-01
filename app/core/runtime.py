@@ -1,19 +1,43 @@
 """Runs one job for one customer: loads their context, runs the agent, replies, reacts."""
 import asyncio
 import base64
+import json
 import logging
 import mimetypes
 import re
+from datetime import datetime
+from pathlib import Path
 
 from app.core.agent import Agent, Outbox, Outcome
-from app.core.llm import NOT_CONFIGURED_MESSAGE, LLMError, LLMNotConfigured
+from app.core.llm import NOT_CONFIGURED_MESSAGE, LLMBusy, LLMError, LLMNotConfigured
 from app.core.tasks_util import spawn
 from app.logging_setup import customer_logger
 from app.util import now_iso
 
 log = logging.getLogger(__name__)
 
+_PDF_PROVIDERS = ("gemini/", "vertex_ai/", "anthropic/", "openai/gpt-4o", "openai/gpt-4.1", "openai/gpt-5")
+
+
+def _supports_pdf(llm) -> bool:
+    """Can the configured model read PDFs directly? LLM_PDF=true|false overrides. LiteLLM's model list
+    under-reports this (it says no for gemini-2.5-flash, which reads PDFs fine), so known providers count."""
+    if not getattr(llm, "configured", False) or not getattr(llm, "model_name", ""):
+        return False
+    setting = getattr(getattr(llm, "s", None), "llm_pdf", "auto")
+    if setting in ("true", "false"):
+        return setting == "true"
+    if llm.model_name.startswith(_PDF_PROVIDERS):
+        return True
+    try:
+        import litellm
+        return bool(litellm.supports_pdf_input(model=llm.model_name))
+    except Exception:
+        return False
+
+
 ACK_TEXT = "Give me a minute, I'm on it."
+FAILED_TEXT = "Sorry, something went wrong on my side and I couldn't finish that. Send it again in a minute."
 TYPING_REFRESH_SECONDS = 20
 SPLIT_RE = re.compile(r"\n\s*-{3,}\s*\n")  # the model separates multi-message replies with a '---' line
 MAX_PARTS = 3
@@ -51,7 +75,9 @@ class Runtime:
             outcome = Outcome("failed", NOT_CONFIGURED_MESSAGE)
             self._store_reply(ctx, outcome.text)
         except LLMError as e:
-            outcome = Outcome("failed", f"⚠️ The AI model returned an error, so I stopped: {e}"[:900])
+            log.warning("LLM error for %s: %s", customer.id, e)
+            text = str(e) if isinstance(e, LLMBusy) else FAILED_TEXT
+            outcome = Outcome("failed", text)
             if p.get("task_id"):
                 _, state = self.agent.load(ctx, p["task_id"])
                 self.agent.save(ctx, p["task_id"], state, status="failed", result=outcome.text)
@@ -64,8 +90,11 @@ class Runtime:
             # If they've sent more messages since this one, quote it so it's clear what we're answering.
             moved_on = p.get("db_id") and ctx.db.one(
                 "SELECT 1 FROM messages WHERE role = 'user' AND id > ?", (p["db_id"],))
-            await self._send_like_a_person(channel, customer.phone_e164, p.get("message_id"), outcome.text,
-                                           ctx=ctx, quote=bool(moved_on))
+            if p.get("proactive"):
+                await channel.send_proactive(customer.phone_e164, outcome.text, customer.last_inbound_at)
+            else:
+                await self._send_like_a_person(channel, customer.phone_e164, p.get("message_id"), outcome.text,
+                                               ctx=ctx, quote=bool(moved_on))
         if p.get("message_id") and outcome.status != "waiting_approval":
             await self._react(channel, customer.phone_e164, p["message_id"], failed=outcome.status == "failed")
         if outcome.status == "done" and getattr(self.s, "memory", None):
@@ -158,18 +187,46 @@ class Runtime:
             await outbox.text(ACK_TEXT)
         return await task
 
+    @staticmethod
+    def _save_incoming(ctx, data: bytes, mime: str, filename: str, message_id: str):
+        """Save a file the user sent into their own inbox, keeping its name (dated, never overwritten)."""
+        ext = mimetypes.guess_extension(mime.split(";")[0]) or ".bin"
+        base = re.sub(r"[^\w.\- ()]+", "_", Path(filename).name).strip(" ._") if filename else ""
+        if not base:
+            base = f"{message_id[-12:]}{ext}"
+        elif "." not in base:
+            base += ext
+        stem, suffix = Path(base).stem[:80], Path(base).suffix
+        day = datetime.now().strftime("%Y-%m-%d")
+        path = ctx.safe_path(f"inbox/{day}_{stem}{suffix}")
+        n = 2
+        while path.exists():
+            path = ctx.safe_path(f"inbox/{day}_{stem} ({n}){suffix}")
+            n += 1
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
     async def _prepare_input(self, ctx, channel, p) -> tuple[str, list]:
-        """Text for the agent plus extra content parts (images). Voice notes are transcribed."""
+        """Text for the agent plus extra content parts (images, PDFs). Voice notes are transcribed.
+        Every file the user sends is kept in their own folder so it can be found and sent back later."""
         text, parts = p.get("text") or "", []
+        saved = []
         for m in p.get("media") or []:
             got = await channel.download_media(m)
             if not got:
                 continue
             data, mime = got
-            ext = mimetypes.guess_extension(mime.split(";")[0]) or ".bin"
-            path = ctx.safe_path(f"inbox/{p['message_id'][-24:]}{ext}")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
+            path = self._save_incoming(ctx, data, mime, m.get("filename") or "", p["message_id"])
+            rel = path.relative_to(ctx.files_dir).as_posix()
+            saved.append({**m, "path": rel, "mime": mime, "size": len(data)})
+            if m["type"] in ("document", "video"):
+                caption = m.get("caption") or ""
+                text = text or caption or f"(sent a file: {path.name})"
+                text += f"\n[File saved for this user: {rel} ({len(data) // 1024} KB, {mime})]"
+                if mime == "application/pdf" and len(data) <= 15_000_000 and _supports_pdf(self.s.llm):
+                    b64 = base64.b64encode(data).decode()
+                    parts.append({"type": "file", "file": {"file_data": f"data:application/pdf;base64,{b64}"}})
             if m["type"] == "audio":
                 from app.core.transcribe import transcribe
                 said = await transcribe(self.s.settings, path)
@@ -186,7 +243,13 @@ class Runtime:
                     b64 = base64.b64encode(data).decode()
                     parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
                 else:
-                    text += f"\n(The user sent an image saved as files/{path.relative_to(ctx.files_dir).as_posix()}, but this model can't see images.)"
+                    text += f"\n(The user sent an image saved as {rel}, but this model can't see images.)"
+                text += f"\n[Image saved for this user: {rel}]"
+        if saved:
+            label = ", ".join(f"[file: {Path(x['path']).name}]" for x in saved)
+            ctx.db.execute("UPDATE messages SET media_json = ?, content = CASE WHEN content LIKE '[%' "
+                           "THEN ? ELSE content || ' ' || ? END WHERE channel_message_id = ?",
+                           (json.dumps(saved), label, label, p["message_id"]))
         return text, parts
 
     @staticmethod

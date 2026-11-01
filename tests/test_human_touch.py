@@ -1,4 +1,4 @@
-"""Reactions chosen by the agent, multi-message replies, no robotic notices, research guidance."""
+"""No stray reactions, multi-message replies, no robotic notices, research guidance."""
 from app.channels.base import IncomingMessage
 from app.config import Settings
 from app.core.agent import SYSTEM_RULES
@@ -19,28 +19,7 @@ def events(s, kind):
     return [e for e in s.channels["local"].sent if e["type"] == kind]
 
 
-async def test_reaction_only_reply(tmp_path):
-    s = await run(tmp_path, [call("react_to_message", emoji="👍"), text("")], "ok thanks")
-    try:
-        assert [(e["emoji"], e["message_id"]) for e in events(s, "reaction")] == [("👍", "m1")]
-        assert events(s, "text") == []  # no message, just the reaction
-        ctx = s.context(s.registry.by_phone(OWNER))
-        last = ctx.db.one("SELECT content FROM messages WHERE role='assistant' ORDER BY id DESC")
-        assert last["content"] == "(reacted 👍)"  # remembered in history
-    finally:
-        await s.stop()
-
-
-async def test_reaction_plus_reply(tmp_path):
-    s = await run(tmp_path, [call("react_to_message", emoji="😂"), text("haha that's a good one")], "joke")
-    try:
-        assert [e["emoji"] for e in events(s, "reaction")] == ["😂"]
-        assert [e["text"] for e in events(s, "text")] == ["haha that's a good one"]
-    finally:
-        await s.stop()
-
-
-async def test_no_reactions_unless_the_agent_chooses(tmp_path):
+async def test_no_reaction_on_plain_messages(tmp_path):
     s = await run(tmp_path, [text("Sure, here it is.")])
     try:
         assert events(s, "reaction") == []
@@ -48,19 +27,10 @@ async def test_no_reactions_unless_the_agent_chooses(tmp_path):
         await s.stop()
 
 
-async def test_bad_reaction_is_refused(tmp_path):
-    s = await run(tmp_path, [call("react_to_message", emoji="thumbs up"), text("ok")])
-    try:
-        tool_msg = [m for m in s.llm.calls[1]["messages"] if m["role"] == "tool"][0]["content"]
-        assert "exactly one emoji" in tool_msg and events(s, "reaction") == []
-    finally:
-        await s.stop()
-
-
 async def test_multi_message_reply(tmp_path):
-    s = await run(tmp_path, [text("Done, reminder set for 6pm.\n---\nAlso, it might rain later ☔")])
+    s = await run(tmp_path, [text("Sure, 6pm works.\n---\nAlso, it might rain later ☔")])
     try:
-        assert [e["text"] for e in events(s, "text")] == ["Done, reminder set for 6pm.", "Also, it might rain later ☔"]
+        assert [e["text"] for e in events(s, "text")] == ["Sure, 6pm works.", "Also, it might rain later ☔"]
         # a 'typing…' moment before the second message
         assert len([e for e in events(s, "read") if e["typing"]]) >= 2
     finally:
@@ -86,6 +56,8 @@ async def test_no_robotic_notices_by_default(tmp_path):
 
 
 def test_prompt_has_personality_and_research_rules():
-    assert "Mirror the user" in SYSTEM_RULES and "How can I assist you today" in SYSTEM_RULES
+    assert "saved reply_language" in SYSTEM_RULES and "How can I assist" in SYSTEM_RULES
+    assert "Never tease or mock" in SYSTEM_RULES and "no bolega/bolegi" in SYSTEM_RULES
     assert "web_fetch" in SYSTEM_RULES and "Sources:" in SYSTEM_RULES
-    assert "-> 👀" in SYSTEM_RULES and "-> 👍" in SYSTEM_RULES and "FIRST step" in SYSTEM_RULES
+    assert "you never react yourself" in SYSTEM_RULES and "react_to_message" not in SYSTEM_RULES
+    assert "[You reacted X to this]" in SYSTEM_RULES and "[They reacted X to this]" in SYSTEM_RULES

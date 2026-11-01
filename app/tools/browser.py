@@ -1,11 +1,20 @@
 """Model-friendly browser tools on top of browser/manager.py."""
+import re
 import time
 from urllib.parse import urlparse
 
+from app.browser.live import LIVE_MINUTES, make_link
 from app.browser.manager import BrowserError, click_is_risky
-from app.core.google_auth import load_credential
+from app.core.vault import find_info, find_login
 from app.tools._web import BlockedURL, assert_public_url
 from app.tools.base import Tool
+
+
+OTP_MINUTES = 10
+
+# Fields whose form only looks something up.
+LOOKUP_FIELD_RE = re.compile(r"search|pnr|booking ref|reference|confirmation (code|number)|tracking|track|"
+                             r"flight (no|number)|order (id|number)|status|query|find|last name|surname", re.I)
 
 
 def _mgr(ctx):
@@ -21,7 +30,19 @@ class _Browser(Tool):
     external = True
 
     def available(self, settings):
-        return True
+        return settings.browser_customers in ("owner", "all")
+
+    def allowed_for(self, ctx):
+        # Each customer gets their own browser (in their own sandbox by default); BROWSER_CUSTOMERS
+        # limits who may use it at all.
+        mode = ctx.services.settings.browser_customers
+        if mode == "all":
+            return True
+        if mode == "owner":
+            from app.util import normalize_phone
+            owner = ctx.services.settings.owner_phone
+            return bool(owner) and ctx.phone == normalize_phone(owner)
+        return False
 
     async def run(self, ctx, **kw):
         if _mgr(ctx) is None:
@@ -94,9 +115,12 @@ class BrowserType(_Browser):
     async def risk_for(self, ctx, args):
         el = _mgr(ctx).element(ctx, args.get("element_id", -1)) if _mgr(ctx) else None
         if args.get("submit"):
-            # Submitting a search box is fine; submitting any other form needs approval.
-            is_search = el and (el["type"] == "search" or "search" in (el["label"] or "").lower())
-            return "read" if is_search else "high"
+            # Submitting a lookup (search box, PNR / tracking / booking reference, flight number) just
+            # fetches information; submitting any other form (sign-in, payment, messages) needs approval.
+            if el and not el.get("form_has_password") and (
+                    el["type"] == "search" or LOOKUP_FIELD_RE.search(el.get("label") or "")):
+                return "read"
+            return "high"
         return "read"
 
     def preview(self, args):
@@ -183,17 +207,87 @@ class BrowserFillLogin(_Browser):
     async def act(self, ctx, username_element_id, password_element_id):
         url = await _mgr(ctx).current_url(ctx)
         host = (urlparse(url).hostname or "") if url else ""
-        creds = None
-        parts = host.split(".")
-        for i in range(len(parts) - 1):  # www.amazon.in -> amazon.in
-            creds = load_credential(ctx, f"login:{'.'.join(parts[i:])}")
-            if creds:
-                break
-        if not creds:
-            return f"Error: no saved login for {host}. The user can add one with scripts/save_login.py."
+        found = find_login(ctx, host) if ctx.services.crypto else None
+        if not found:
+            return (f"Error: no saved login for {host or 'this page'}. Call vault_link with site={host!r} so they save "
+                    "it on the secure page (never in chat), or browser_show_user so they sign in themselves.")
+        domain, creds = found
+        el = _mgr(ctx).element(ctx, password_element_id)
+        if el is not None and not el.get("password"):
+            return "Error: that isn't a password box. browser_read again and give the password field's number."
         await _mgr(ctx).fill_secret(ctx, username_element_id, creds["username"])
         await _mgr(ctx).fill_secret(ctx, password_element_id, creds["password"])
-        return f"Filled saved login for {host}."
+        return f"Filled the saved login for {domain}. Now click the sign-in button."
 
     def notice(self, args):
-        return "Used a saved login in the browser"
+        return "Used a saved login from your vault"
+
+
+class BrowserFillInfo(_Browser):
+    name = "browser_fill_info"
+    description = ("Type one of the user's saved private details (from vault_list, e.g. 'PAN number', 'Home address') "
+                   "into an input by its number. You never see the value.")
+    parameters = {"type": "object", "properties": {"element_id": {"type": "integer"},
+                                                   "label": {"type": "string", "description": "Label from vault_list"}},
+                  "required": ["element_id", "label"]}
+    risk = "read"
+    external = False
+
+    async def act(self, ctx, element_id, label):
+        item = find_info(ctx, label) if ctx.services.crypto else None
+        if not item:
+            return (f"Error: no saved detail called {label!r}. vault_list shows what's saved; vault_link lets them "
+                    "add it privately.")
+        el = _mgr(ctx).element(ctx, element_id)
+        if el is None:
+            return "Error: element not found; call browser_read again."
+        if el.get("password"):
+            return "Error: that's a password box; use browser_fill_login."
+        await _mgr(ctx).fill_secret(ctx, element_id, item["value"])
+        return f"Typed their saved {item.get('label') or label} into [{element_id}]."
+
+
+class BrowserShowUser(_Browser):
+    name = "browser_show_user"
+    description = ("Send the user a live link to the page open in your browser, for a step only a person should do: "
+                   "a CAPTCHA / 'verify you're human', or signing in themselves (e.g. 'Sign in with Google', or a site "
+                   "with no saved login). They tap and type on the page, then press Done and you're told to carry on. "
+                   "Put the link in your reply and stop.")
+    parameters = {"type": "object", "properties": {"reason": {
+        "type": "string", "description": "What they need to do there, e.g. 'Solve the captcha on naukri.com'"}},
+        "required": ["reason"]}
+    risk = "read"
+    external = False
+
+    async def act(self, ctx, reason):
+        if not await _mgr(ctx).current_url(ctx):
+            return "Error: no page is open. Open the page with browser_open first."
+        link = make_link(ctx.services, ctx.customer_id, reason)
+        _mgr(ctx).hold(ctx, LIVE_MINUTES * 60)
+        return (f"Send them this link (works for {LIVE_MINUTES} minutes): {link}\n"
+                "In one or two short lines, say what to do there and to press Done when finished. Then stop and wait.")
+
+
+class AskForCode(_Browser):
+    name = "ask_for_code"
+    description = ("A site sent the user a one-time code (OTP / verification code): give the number of the code box "
+                   "from browser_read. They send the code on WhatsApp, it's typed into that box for you (you never see "
+                   "it), then you're told to carry on.")
+    parameters = {"type": "object", "properties": {
+        "element_id": {"type": "integer", "description": "The code box (the first one, if it's split into boxes)"},
+        "site": {"type": "string", "description": "e.g. naukri.com"}},
+        "required": ["element_id"]}
+    risk = "read"
+    external = False
+
+    async def act(self, ctx, element_id, site=""):
+        el = _mgr(ctx).element(ctx, element_id)
+        if el is None:
+            return "Error: element not found; call browser_read again."
+        if el.get("password"):
+            return "Error: that's a password box, not a code box."
+        ctx.services.registry.update_settings(ctx.customer_id, {"otp_wait": {
+            "element_id": int(element_id), "exp": time.time() + OTP_MINUTES * 60, "site": (site or "")[:80]}})
+        _mgr(ctx).hold(ctx, OTP_MINUTES * 60)
+        return (f"Waiting for the code (for {OTP_MINUTES} minutes). Tell them in one short line to send the code "
+                f"{site or 'the site'} just sent them, then stop.")

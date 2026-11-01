@@ -48,7 +48,7 @@ async def test_read_click_and_risk(tmp_path):
         assert "'Reviews'" in page and "'Buy now'" in page
         body = page.split("Title:", 1)[1]  # (the data: URL itself contains the raw HTML)
         assert "hunter2" not in body  # password values are never shown to the model
-        els = {e["label"]: e for e in s.browser._elements.values()}
+        els = {e["label"]: e for e in s.browser._sessions[ctx.customer_id].elements.values()}
         assert click_is_risky(els["Buy now"]) is True
         assert click_is_risky(els["Reviews"]) is False
 
@@ -66,7 +66,7 @@ async def test_buy_click_needs_approval_with_screenshot(tmp_path):
         ctx = s.context(s.registry.by_phone(OWNER))
         await s.browser.open(ctx, SHOP_URL)
         await s.browser.read(ctx)
-        buy = next(e["id"] for e in s.browser._elements.values() if e["label"] == "Buy now")
+        buy = next(e["id"] for e in s.browser._sessions[ctx.customer_id].elements.values() if e["label"] == "Buy now")
         s.llm.script = [call("browser_read"), call("browser_click", element_id=buy), text("Ordered.")]
 
         await s.gateway.receive(IncomingMessage("local", OWNER, "m1", "buy the headphones"))
@@ -74,11 +74,11 @@ async def test_buy_click_needs_approval_with_screenshot(tmp_path):
         local = s.channels["local"]
         kinds = [e["type"] for e in local.sent]
         assert "image" in kinds and "buttons" in kinds  # screenshot attached to the approval
-        assert await s.browser._call(lambda: s.browser._page.title()) == "Shop"  # not clicked yet
+        assert await s.browser._call(ctx, lambda sess, c: sess.page.title()) == "Shop"  # not clicked yet
 
         await s.gateway.receive(IncomingMessage("local", OWNER, "m2", "yes"))
         await s.queue.run_until_idle(timeout=60)
-        assert await s.browser._call(lambda: s.browser._page.title()) == "ORDERED"
+        assert await s.browser._call(ctx, lambda sess, c: sess.page.title()) == "ORDERED"
         assert local.texts_to(OWNER)[-1] == "Ordered."
     finally:
         await s.stop()
@@ -93,10 +93,11 @@ async def test_profiles_are_per_customer(tmp_path):
         assert any(a.browser_profile_dir.iterdir())  # Chromium wrote A's profile
         # B can't see A's open page...
         assert "No page open" in await s.tools.get("browser_read").run(b)
-        # ...and opening one for B switches to B's own profile directory.
+        # ...and B gets a browser of their own, while A's stays exactly where it was.
         await s.browser.open(b, "data:text/html,<title>B</title>")
         assert any(b.browser_profile_dir.iterdir())
-        assert "No page open" in await s.tools.get("browser_read").run(a)
+        assert "Title: Shop" in await s.tools.get("browser_read").run(a)
+        assert "Title: B" in await s.tools.get("browser_read").run(b)
     finally:
         await s.stop()
 

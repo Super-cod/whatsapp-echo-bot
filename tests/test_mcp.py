@@ -22,7 +22,7 @@ def write_config(tmp_path, **server_overrides) -> Path:
 
 
 async def test_tools_discovered_with_safe_risk_levels(tmp_path):
-    s = make_settings(tmp_path, mcp_config=write_config(tmp_path))
+    s = make_settings(tmp_path, mcp_config=write_config(tmp_path), allow_host_mcp=True)
     (s.data_dir / "logs").mkdir(parents=True)
     mgr, reg = MCPManager(s, s.mcp_config), ToolRegistry(s, [])
     try:
@@ -39,7 +39,7 @@ async def test_tools_discovered_with_safe_risk_levels(tmp_path):
 async def test_broken_server_does_not_break_the_agent(tmp_path):
     cfg = tmp_path / "mcp.json"
     cfg.write_text(json.dumps({"servers": {"bad": {"command": "definitely-not-a-real-command-xyz"}}}))
-    s = make_settings(tmp_path, mcp_config=cfg)
+    s = make_settings(tmp_path, mcp_config=cfg, allow_host_mcp=True)
     (s.data_dir / "logs").mkdir(parents=True)
     mgr, reg = MCPManager(s, cfg), ToolRegistry(s, [])
     try:
@@ -52,7 +52,7 @@ async def test_broken_server_does_not_break_the_agent(tmp_path):
 async def test_agent_uses_mcp_tools_and_asks_before_writes(tmp_path):
     from app.tools.registry import discover
     llm = FakeLLM([call("fake__get_price", symbol="jio"), call("fake__add_note", text="buy jio"), text("Saved!")])
-    s = build_services(make_settings(tmp_path, mcp_config=write_config(tmp_path)), llm=llm, tools=discover())
+    s = build_services(make_settings(tmp_path, mcp_config=write_config(tmp_path), allow_host_mcp=True), llm=llm, tools=discover())
     await s.start()
     try:
         await s.mcp.start(s.tools)  # (start() also does this in the background; await it here)
@@ -71,7 +71,7 @@ async def test_agent_uses_mcp_tools_and_asks_before_writes(tmp_path):
 
 async def test_mcp_tools_are_owner_only_by_default(tmp_path):
     from app.tools.registry import discover
-    s = build_services(make_settings(tmp_path, mcp_config=write_config(tmp_path)), llm=FakeLLM(), tools=discover())
+    s = build_services(make_settings(tmp_path, mcp_config=write_config(tmp_path), allow_host_mcp=True), llm=FakeLLM(), tools=discover())
     await s.start()
     try:
         await s.mcp.start(s.tools)

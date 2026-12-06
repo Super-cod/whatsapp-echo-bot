@@ -201,9 +201,13 @@ class Runtime:
         if job["payload"].get("message_id"):
             await self._react(channel, customer.phone_e164, job["payload"]["message_id"], failed=True)
 
-    async def notify(self, customer, text: str):
-        """Proactive message (reminders, expiry notices) on the customer's usual channel."""
+    async def notify(self, customer, text: str) -> bool:
+        """Proactive message (reminders, expiry notices) on the customer's usual channel.
+        Returns True when the message was accepted for delivery; only then is it
+        recorded in the chat history, so a failed send is retried instead of lost."""
         channel = self.s.channel_for(customer)
-        await channel.send_proactive(customer.phone_e164, text, customer.last_inbound_at)
-        self.s.store.get_db(customer.id).insert(
-            "INSERT INTO messages (role, content, created_at) VALUES ('assistant', ?, ?)", (text, now_iso()))
+        delivered = await channel.send_proactive(customer.phone_e164, text, customer.last_inbound_at)
+        if delivered:
+            self.s.store.get_db(customer.id).insert(
+                "INSERT INTO messages (role, content, created_at) VALUES ('assistant', ?, ?)", (text, now_iso()))
+        return bool(delivered)

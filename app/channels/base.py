@@ -39,9 +39,10 @@ class Channel(ABC):
     async def send_image(self, to: str, path: Path, caption: str = "") -> None:
         await self.send_text(to, f"[image: {path.name}] {caption}".strip())
 
-    async def send_proactive(self, to: str, text: str, last_inbound_at: str | None) -> None:
-        """A message we start (reminders). Channels with messaging windows override this."""
-        await self.send_text(to, text)
+    async def send_proactive(self, to: str, text: str, last_inbound_at: str | None) -> bool:
+        """A message we start (reminders). Channels with messaging windows override this.
+        Returns True when the message was accepted for delivery."""
+        return (await self.send_text(to, text)) is not None
 
     async def download_media(self, media: dict) -> tuple[bytes, str] | None:
         """Return (bytes, mime) for an incoming media item, if the channel supports it."""

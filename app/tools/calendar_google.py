@@ -29,8 +29,11 @@ def _event_body(tz, summary=None, start=None, end=None, description=None, locati
         body["summary"] = summary
     if start:
         body["start"] = _when(start, tz)
-        if not end and len(start) > 10:
-            end = (datetime.fromisoformat(start) + timedelta(hours=1)).isoformat(timespec="minutes")
+        if not end:
+            if len(start) > 10:
+                end = (datetime.fromisoformat(start) + timedelta(hours=1)).isoformat(timespec="minutes")
+            else:  # all-day events need an (exclusive) end date too
+                end = (datetime.fromisoformat(start) + timedelta(days=1)).isoformat()[:10]
     if end:
         body["end"] = _when(end, tz)
     if description is not None:

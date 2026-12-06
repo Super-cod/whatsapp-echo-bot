@@ -21,6 +21,7 @@ Defaults chosen while building, with the reason. Change any of them if they don'
 - **Plain-text yes/no** also answers an approval, but only when exactly one approval is pending. Buttons always work.
 - **Low-risk notices** are appended to the final reply as `ℹ️ …` lines rather than sent as separate messages, to avoid spamming WhatsApp.
 - **`list_reminders` is `read` risk** (the spec grouped it with the low-risk reminder tools). Listing changes nothing, so a notice would be noise.
+- **Reminders are at-least-once.** The scheduler delivers first and marks `done` (or advances a recurring reminder) only when the channel accepted the message. A failed send keeps the reminder active and retries on the next tick; after 20 consecutive failures it is marked `failed` and logged. A crash between delivery and the DB update can re-send a reminder once, which beats losing it.
 - **All tool outputs are wrapped** in `<untrusted_content>`, and any literal `untrusted_content` tags inside them are neutralised. Tools marked `external` (web, email, calendar, browser) flip `read_untrusted`. After that, every approval shows the full JSON arguments plus a warning.
 - **Cost tracking** uses LiteLLM's price table (`completion_cost`). Local or unknown models count as $0, so cost limits only bite on priced models.
 

@@ -10,6 +10,10 @@ log = logging.getLogger(__name__)
 
 _STEP = {"daily": timedelta(days=1), "weekly": timedelta(weeks=1)}
 
+# Consecutive delivery failures before a reminder is given up on. With the default
+# 30s tick, 20 failures is about 10 minutes of an unreachable channel.
+MAX_DELIVERY_FAILURES = 20
+
 
 class Scheduler:
     def __init__(self, services):
@@ -44,19 +48,34 @@ class Scheduler:
     async def _fire_reminders(self, customer, ctx):
         due = ctx.db.all("SELECT * FROM reminders WHERE status = 'active' AND due_at <= ?", (now_iso(),))
         for r in due:
-            if r["recurrence"] in _STEP:
-                nxt = parse_iso(r["due_at"])
-                while nxt <= utcnow():
-                    nxt += _STEP[r["recurrence"]]
-                ctx.db.execute("UPDATE reminders SET due_at = ? WHERE id = ?",
-                               (nxt.isoformat(timespec="seconds"), r["id"]))
-            else:
-                ctx.db.execute("UPDATE reminders SET status = 'done' WHERE id = ?", (r["id"],))
-            log.info("Firing reminder %s for %s", r["id"], customer.id)
+            # Deliver first, update state only on success: a failed send retries on the
+            # next tick instead of silently losing the reminder.
             try:
-                await self.s.runtime.notify(customer, f"⏰ Reminder: {r['text']}")
+                delivered = await self.s.runtime.notify(customer, f"⏰ Reminder: {r['text']}")
             except Exception:
                 log.exception("Could not deliver reminder %s", r["id"])
+                delivered = False
+            if delivered:
+                log.info("Fired reminder %s for %s", r["id"], customer.id)
+                if r["recurrence"] in _STEP:
+                    nxt = parse_iso(r["due_at"])
+                    while nxt <= utcnow():
+                        nxt += _STEP[r["recurrence"]]
+                    ctx.db.execute("UPDATE reminders SET due_at = ?, failures = 0 WHERE id = ?",
+                                   (nxt.isoformat(timespec="seconds"), r["id"]))
+                else:
+                    ctx.db.execute("UPDATE reminders SET status = 'done' WHERE id = ?", (r["id"],))
+                continue
+            failures = (r["failures"] or 0) + 1
+            if failures >= MAX_DELIVERY_FAILURES:
+                ctx.db.execute("UPDATE reminders SET status = 'failed', failures = ? WHERE id = ?",
+                               (failures, r["id"]))
+                log.error("Reminder %s given up after %d failed deliveries: %s",
+                          r["id"], failures, r["text"][:80])
+            else:
+                ctx.db.execute("UPDATE reminders SET failures = ? WHERE id = ?", (failures, r["id"]))
+                log.warning("Reminder %s delivery failed (%d/%d); will retry",
+                            r["id"], failures, MAX_DELIVERY_FAILURES)
 
     async def _expire_approvals(self, customer, ctx):
         for row in approvals.expire_due(ctx, self.s.settings.approval_timeout_minutes):

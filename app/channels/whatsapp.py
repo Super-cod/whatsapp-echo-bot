@@ -137,25 +137,25 @@ class WhatsAppChannel(Channel):
             return
         await self._post({"to": _digits(to), "type": "image", "image": {"id": media_id, "caption": caption[:1024]}})
 
-    async def send_template(self, to, name: str, body_params: list[str]):
+    async def send_template(self, to, name: str, body_params: list[str]) -> bool:
         components = [{"type": "body", "parameters": [{"type": "text", "text": p[:1000]} for p in body_params]}] \
             if body_params else []
-        await self._post({"to": _digits(to), "type": "template", "template": {
+        res = await self._post({"to": _digits(to), "type": "template", "template": {
             "name": name, "language": {"code": self.s.whatsapp_template_language}, "components": components}})
+        return res is not None
 
-    async def send_proactive(self, to, text, last_inbound_at):
+    async def send_proactive(self, to, text, last_inbound_at) -> bool:
         """WhatsApp only delivers free-form text within 24h of the user's last message.
         Outside that window, use the pre-approved template from WHATSAPP_REMINDER_TEMPLATE."""
         inside = last_inbound_at and utcnow() - parse_iso(last_inbound_at) < WINDOW - timedelta(minutes=5)
         if inside:
-            await self.send_text(to, text)
-        elif self.s.whatsapp_reminder_template:
-            await self.send_template(to, self.s.whatsapp_reminder_template, [text])
-        else:
-            log.warning("WHATSAPP_REMINDER_TEMPLATE is not set and the 24-hour window is closed for %s; "
-                        "WhatsApp will probably not deliver this message. Create a template with one "
-                        "body variable and set WHATSAPP_REMINDER_TEMPLATE in .env.", to)
-            await self.send_text(to, text)
+            return (await self.send_text(to, text)) is not None
+        if self.s.whatsapp_reminder_template:
+            return await self.send_template(to, self.s.whatsapp_reminder_template, [text])
+        log.warning("WHATSAPP_REMINDER_TEMPLATE is not set and the 24-hour window is closed for %s; "
+                    "WhatsApp will probably not deliver this message. Create a template with one "
+                    "body variable and set WHATSAPP_REMINDER_TEMPLATE in .env.", to)
+        return (await self.send_text(to, text)) is not None
 
     async def download_media(self, media):
         if not media.get("id") or not self.s.whatsapp_configured:

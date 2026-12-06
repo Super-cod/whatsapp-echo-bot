@@ -107,3 +107,17 @@ async def test_not_connected_message(tmp_path):
         assert out.startswith("Error: Google isn't connected") and "/connect/google" in out
     finally:
         await s.stop()
+
+
+def test_all_day_event_defaults_end_to_next_day():
+    from app.tools.calendar_google import _event_body
+    body = _event_body("Asia/Kolkata", summary="Holiday", start="2026-12-25")
+    assert body["start"] == {"date": "2026-12-25"}
+    assert body["end"] == {"date": "2026-12-26"}
+
+
+def test_timed_event_defaults_end_to_one_hour():
+    from app.tools.calendar_google import _event_body
+    body = _event_body("Asia/Kolkata", summary="Call", start="2026-12-25T15:00")
+    assert body["start"]["dateTime"] == "2026-12-25T15:00"
+    assert body["end"]["dateTime"] == "2026-12-25T16:00"

@@ -140,3 +140,55 @@ async def test_web_search_falls_back_and_explains(monkeypatch, tmp_path):
     ctx = SimpleNamespace(services=SimpleNamespace(settings=make_settings(tmp_path, search_provider="tavily", search_api_key="k")))
     out = await ws.WebSearch().run(ctx, query="x")
     assert calls == ["tavily", "duckduckgo"] and "https://example.com" in out
+
+
+async def test_reminder_retries_when_delivery_fails(tmp_path):
+    s = await run_one(tmp_path, [text("ok")])
+    try:
+        ctx = s.context(s.registry.by_phone(OWNER))
+        past = (utcnow() - timedelta(minutes=1)).isoformat(timespec="seconds")
+        ctx.db.insert("INSERT INTO reminders (text, due_at) VALUES ('call mom', ?)", (past,))
+
+        local = s.channels["local"]
+        real_send = local.send_text
+
+        async def failing(to, text, reply_to=None):
+            return None
+
+        local.send_text = failing
+        await s.scheduler.tick()
+        r = ctx.db.one("SELECT * FROM reminders")
+        assert r["status"] == "active" and r["failures"] == 1  # not lost, will retry
+        assert not any("call mom" in t for t in local.texts_to(OWNER))
+
+        local.send_text = real_send  # channel recovers: the reminder goes out
+        await s.scheduler.tick()
+        r = ctx.db.one("SELECT * FROM reminders")
+        assert r["status"] == "done"
+        assert "⏰ Reminder: call mom" in local.texts_to(OWNER)
+        # And it is recorded in history exactly once.
+        rows = ctx.db.all("SELECT * FROM messages WHERE role = 'assistant' AND content LIKE '%call mom%'")
+        assert len(rows) == 1
+    finally:
+        await s.stop()
+
+
+async def test_reminder_gives_up_after_repeated_failures(tmp_path):
+    from app.core.scheduler import MAX_DELIVERY_FAILURES
+    s = await run_one(tmp_path, [text("ok")])
+    try:
+        ctx = s.context(s.registry.by_phone(OWNER))
+        past = (utcnow() - timedelta(minutes=1)).isoformat(timespec="seconds")
+        ctx.db.insert("INSERT INTO reminders (text, due_at, failures) VALUES ('call mom', ?, ?)",
+                      (past, MAX_DELIVERY_FAILURES - 1))
+        local = s.channels["local"]
+
+        async def failing(to, text, reply_to=None):
+            return None
+
+        local.send_text = failing
+        await s.scheduler.tick()
+        r = ctx.db.one("SELECT * FROM reminders")
+        assert r["status"] == "failed" and r["failures"] == MAX_DELIVERY_FAILURES
+    finally:
+        await s.stop()

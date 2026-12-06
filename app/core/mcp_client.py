@@ -142,6 +142,7 @@ class MCPManager:
         self.config_path = config_path
         self.status: dict[str, str] = {}
         self._sessions: dict = {}
+        self._errlogs: dict = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stop: asyncio.Event | None = None
         self._tasks: list = []
@@ -240,6 +241,7 @@ class MCPManager:
                 logs = self.settings.data_dir / "logs"
                 logs.mkdir(parents=True, exist_ok=True)
                 errlog = open(logs / f"mcp-{name}.log", "a", encoding="utf-8")
+                self._errlogs[name] = errlog
                 transport = stdio_client(StdioServerParameters(command=command, args=cfg.get("args") or [],
                                                                env=env, cwd=cfg.get("cwd")), errlog=errlog)
             async with transport as streams:
@@ -265,6 +267,9 @@ class MCPManager:
                 self.status[name] = f"stopped: {type(e).__name__}"
         finally:
             self._sessions.pop(name, None)
+            errlog = self._errlogs.pop(name, None)
+            if errlog:
+                errlog.close()
 
     async def call(self, server: str, tool: str, args: dict, timeout: float) -> str:
         if server not in self._sessions:
